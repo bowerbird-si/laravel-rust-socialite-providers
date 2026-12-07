@@ -1,10 +1,25 @@
 # Getting started
 
-Install `laravel-rust-socialite-providers`, register the service provider or build a standalone `SocialiteManager`, and start an OAuth 2.0 or OAuth 1.0a login flow.
+Install `laravel-rust-socialite-providers`, configure drivers via env vars or `SocialiteConfig`, and start an OAuth 2.0 or OAuth 1.0a login flow.
+
+## Choose a crate
+
+| Crate | Framework dependency | Use when |
+| --- | --- | --- |
+| `laravel-rust-socialite-providers` | `laravel-rust` 0.2 | Wiring social login into a Laravel for Rust app with `SocialiteServiceProvider` and `SocialiteConfig`. |
+| `laravel-rust-socialite-providers-core` | none | Embedding OAuth 2.0 / OAuth 1.0a drivers and `SocialiteManager` in a standalone Rust service. |
+
+Both crates enforce `#![forbid(unsafe_code)]`, use pure-Rust `rustls` + `ring` (no OpenSSL), and match PHP 8.4 fixtures across 50 conformance cases.
 
 ## Installation
 
-Add the crate to your `Cargo.toml`:
+Add the Laravel adapter from crates.io:
+
+```sh
+cargo add laravel-rust-socialite-providers
+```
+
+Or add it to `Cargo.toml`:
 
 ```toml
 [dependencies]
@@ -43,11 +58,11 @@ let _app = Application::configure()
     });
 ```
 
-Inject `SocialiteManager` in a route handler with `laravel::container::Inject<SocialiteManager>`.
+Inject `SocialiteManager` in a route handler with `laravel::container::Inject<SocialiteManager>` or resolve it via `laravel::resolve::<SocialiteManager>().await`.
 
 ## Environment variables
 
-`SocialiteConfig` reads BookStack-compatible (`<DRIVER>_APP_ID` / `<DRIVER>_APP_SECRET`) and standard (`<DRIVER>_CLIENT_ID` / `<DRIVER>_CLIENT_SECRET`) environment variables. When `<DRIVER>_REDIRECT_URI` is unset and `APP_URL` is present, the callback defaults to `{APP_URL}/login/service/{driver}/callback`.
+`SocialiteConfig` reads BookStack-compatible (`<DRIVER>_APP_ID` / `<DRIVER>_APP_SECRET`) and standard (`<DRIVER>_CLIENT_ID` / `<DRIVER>_CLIENT_SECRET`) environment variables (ignoring `"false"` sentinels). When `<DRIVER>_REDIRECT_URI` is unset and `APP_URL` is present, the callback defaults to `{APP_URL}/login/service/{driver}/callback`.
 
 | Driver | Credentials | Driver-specific variables |
 | --- | --- | --- |
@@ -63,12 +78,12 @@ Inject `SocialiteManager` in a route handler with `laravel::container::Inject<So
 | `discord` | `DISCORD_APP_ID`, `DISCORD_APP_SECRET` | `DISCORD_WITH_CONSENT`, `DISCORD_ALLOW_GIF_AVATARS`, `DISCORD_AVATAR_DEFAULT_EXTENSION` |
 | `twitter` | `TWITTER_APP_ID`, `TWITTER_APP_SECRET` | `TWITTER_SCOPE` |
 
+See [Built-in drivers](drivers.md) for each driver's default scopes, PKCE defaults, and `email_verified` behavior.
+
 ## Minimal standalone example
 
 ```rust
-use laravel_rust_socialite_providers::{
-    DriverConfig, Error, OAuth2Provider, OAuth2Spec, SocialDriver, SocialiteManager,
-};
+use laravel_rust_socialite_providers::{DriverConfig, Error, SocialiteManager};
 
 fn main() -> Result<(), Error> {
     let manager = SocialiteManager::new()?;
@@ -85,12 +100,17 @@ fn main() -> Result<(), Error> {
     let google = manager.oauth2("google")?;
     let auth = google.authorization_request()?;
     println!("Redirect user to: {}", auth.url);
-    // Store auth.state and auth.pkce_verifier in the session before redirecting.
-    // On callback, remove both from the session, then call
+    // Store auth.state and auth.pkce_verifier in a server-side session before redirecting.
+    // On callback, remove both from the session first, then call
     // google.exchange_code(code, callback_state, stored_state, stored_verifier).await.
-    // The quick start example runs the whole flow.
     Ok(())
 }
+```
+
+Run the included offline quickstart example (using an in-memory stub transport covering redirect, callback exchange, user mapping, and replay rejection with zero network traffic):
+
+```sh
+cargo run --example quickstart
 ```
 
 ## Registering custom drivers
@@ -99,7 +119,7 @@ Register custom OAuth 2.0 or OAuth 1.0a drivers with `SocialiteManager::extend` 
 
 ```rust
 use laravel_rust_socialite_providers::{
-    DriverConfig, OAuth2Provider, OAuth2Spec, SocialDriver, SocialiteManager,
+    OAuth2Provider, OAuth2Spec, SocialDriver, SocialiteManager,
 };
 
 let manager = SocialiteManager::new()?;
@@ -121,13 +141,16 @@ manager.extend("acme", |cfg, transport| {
 
 Every fallible operation returns `laravel_rust_socialite_providers::Error`:
 
-- `Error::UnknownDriver` / `Error::DriverNotConfigured`: driver name is unregistered or missing credentials.
+- `Error::UnknownDriver` / `Error::DriverNotConfigured` / `Error::ProtocolMismatch`: driver name is unregistered, missing credentials, or called with the wrong OAuth version.
 - `Error::InvalidConfig` / `Error::InvalidUrl`: malformed credentials, non-HTTPS custom base URL, or unsafe tenant/segment.
-- `Error::ReservedParameter`: caller tried to pass a protocol parameter such as `state` or `redirect_uri` through `with_params`.
+- `Error::ReservedParameter`: caller tried to pass a protocol parameter such as `state` or `redirect_uri` through `with_param` / `with_params`.
 - `Error::StateMismatch` / `Error::MissingPkceVerifier` / `Error::InvalidPkceVerifier` / `Error::MissingOAuth1Verifier` / `Error::CallbackNotConfirmed`: callback validation failed; abort the login and prompt the user to retry.
 - `Error::HttpStatus` / `Error::Transport` / `Error::ResponseTooLarge` / `Error::InvalidTokenResponse` / `Error::InvalidUserResponse`: upstream provider failure.
 
-## Next
+## Next steps
 
-- [Migrating from PHP](migrating-from-php.md) for side-by-side PHP equivalents and intentional differences.
-- [Security](security.md) for trust boundaries, transport limits, and caller obligations.
+- Review all 11 built-in drivers, scopes, and PKCE defaults in [Built-in drivers](drivers.md).
+- Copy tested OAuth 2.0, OAuth 1.0a, enterprise, and offline test recipes from the [Cookbook](cookbook.md).
+- Review trust boundaries, transport limits, and caller obligations in [Security](security.md).
+- Diagnose error variants and callback pitfalls in [Troubleshooting](troubleshooting.md).
+- Map PHP Socialite calls and deliberate differences in [Migrating from PHP](migrating-from-php.md).

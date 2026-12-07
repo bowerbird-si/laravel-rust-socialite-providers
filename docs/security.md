@@ -24,4 +24,10 @@ Trust boundaries, cryptographic defaults, HTTP transport hardening, and applicat
 
 ## Reporting a vulnerability
 
-See the repository's [security policy](../SECURITY.md) for disclosure instructions.
+See the repository's [security policy](../SECURITY.md) for disclosure instructions and [design/threat-model.md](../design/threat-model.md) for the full threat analysis.
+
+## Next steps
+
+- Compare driver defaults and `email_verified` guarantees in [Built-in drivers](drivers.md).
+- Copy safe session-handling and offline testing recipes from the [Cookbook](cookbook.md).
+- Diagnose verification and transport errors in [Troubleshooting](troubleshooting.md).

@@ -79,4 +79,10 @@ Every row marked `diverged` in [`parity.toml`](../parity.toml) is listed here:
 7. **`email_verified`, non-empty ids, and raw Google payloads (`user-email-verified`, `google-raw-compat-fields`):**
    PHP's `User` has no verification flag except Okta's `email_verified` attribute. `SocialUser::email_verified` is `Some(..)` only when the provider sent an explicit claim (Google, Okta, Slack OpenID `email_verified`; Discord `verified`) and `None` otherwise. A response whose user id is empty fails with `Error::InvalidUserResponse` instead of producing an empty id. Unlike PHP's `GoogleProvider` (which injects deprecated Socialite 4.0 `id`, `verified_email`, and `link` keys into `getRaw()`), Rust preserves the provider's original JSON object in `user.raw`.
 8. **ID tokens in `user_from_token` (`id-token-user-from-token`):**
-   PHP's Google and Facebook drivers detect an ID token JWT passed to `userFromToken()` and verify it against the provider's keys. That path is not ported: `user_from_token` always calls the userinfo endpoint with the value as an access token. Verify ID tokens with an OpenID Connect library.
+   PHP's Google and Facebook drivers detect an ID token JWT passed to `userFromToken()` and verify it against the provider's keys. That path is not ported: `user_from_token` always calls the userinfo endpoint with the value as an access token. Verify ID tokens with an OpenID Connect library such as [`laravel-rust-oidc`](https://oss.bowerbird.si/oidc/).
+
+## Next steps
+
+- Review all 11 built-in drivers and provider options in [Built-in drivers](drivers.md).
+- Copy tested OAuth 2.0, OAuth 1.0a, and stub-transport recipes from the [Cookbook](cookbook.md).
+- Diagnose error variants and callback issues in [Troubleshooting](troubleshooting.md).

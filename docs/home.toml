@@ -1,0 +1,138 @@
+# The package's home page on oss.bowerbird.si (the docs site reads it at a pinned commit). The docs overview is
+# docs/index.md. Keep the claims in step with the README; every example here is checked against it.
+
+tagline = "Extensible OAuth 2.0 and OAuth 1.0a social login drivers for Rust and Laravel for Rust."
+lead = "Rust port of socialiteproviders/manager v4.10.0 and laravel/socialite v5.33.0 verified against 50 PHP 8.4 fixtures. Ships all 10 BookStack social drivers plus slack-openid on pure-Rust rustls and ring, with default PKCE S256, secret-free errors, and memory zeroization."
+install = "cargo add laravel-rust-socialite-providers"
+
+[[feature]]
+title = "11 built-in social drivers"
+text = "Ready-to-use OAuth 2.0 drivers for Google, GitHub, Slack, Slack OpenID Connect, Facebook, Microsoft Azure, Okta, GitLab, Twitch, and Discord, plus RFC 5849 OAuth 1.0a for Twitter."
+
+[[feature]]
+title = "Explicit state and PKCE S256"
+text = "Returns explicit CSPRNG `state` and PKCE `S256` verifiers (on by default for supporting providers) instead of hidden global sessions, checking callbacks in constant time."
+
+[[feature]]
+title = "Hardened pure-Rust TLS transport"
+text = "Built on `rustls`, `ring`, and `webpki-roots` with `#![forbid(unsafe_code)]`. Enforces HTTPS on every request, disables HTTP redirects, sets timeouts, and caps responses at 1 MiB."
+
+[[feature]]
+title = "Secret-free errors and zeroization"
+text = "`SecretString`, `HttpRequest`, and `HttpResponse` redact secrets in `Debug` and zeroize on drop. `Error::HttpStatus` never echoes request URLs, tokens, or provider error bodies."
+
+[[feature]]
+title = "Extensible Laravel 0.2 provider"
+text = "Register `SocialiteServiceProvider` to read BookStack and standard env variables, inject `SocialiteManager`, and add custom OAuth 2.0 or OAuth 1.0a drivers via `.extend(...)`."
+
+[[feature]]
+title = "Honest identity mapping"
+text = "`SocialUser::email_verified` is `Some(bool)` only when a provider sends an explicit claim (Google, Okta, Slack OpenID, Discord), rejecting empty IDs and preserving original `raw` JSON."
+
+[[example]]
+title = "Google OAuth 2.0 sign-in and callback"
+text = "Create an authorization request with CSPRNG `state` and PKCE `S256`, persist both in the session, and consume them once on callback."
+lang = "rust"
+code = """
+use laravel_rust_socialite_providers::{DriverConfig, Error, SocialUser, SocialiteManager};
+
+async fn callback_flow(
+    manager: &SocialiteManager,
+    code: &str,
+    callback_state: Option<&str>,
+    stored_state: Option<&str>,
+    stored_verifier: Option<&str>,
+) -> Result<SocialUser, Error> {
+    let google = manager.oauth2("google")?;
+    let user = google
+        .exchange_code(code, callback_state, stored_state, stored_verifier)
+        .await?;
+    assert!(!user.id.is_empty());
+    Ok(user)
+}
+
+let manager = SocialiteManager::new()?;
+manager.configure(
+    "google",
+    DriverConfig::new(
+        "google-client-id",
+        "google-client-secret",
+        "https://app.example.test/login/service/google/callback",
+    )
+    .with_option("select_account", "true"),
+);
+let auth = manager.oauth2("google")?.authorization_request()?;
+assert!(auth.url.starts_with("https://accounts.google.com/"));
+"""
+
+[[example]]
+title = "Laravel for Rust service provider"
+text = "Register `SocialiteServiceProvider`, configure drivers in code or env variables, and resolve `SocialiteManager` via dependency injection."
+lang = "rust"
+code = """
+use laravel::Application;
+use laravel_rust_socialite_providers::{DriverConfig, SocialiteConfig, SocialiteServiceProvider};
+
+let _builder = Application::configure()
+    .with_providers(|providers| {
+        providers.add(SocialiteServiceProvider::new());
+    })
+    .with_config(|config, _| {
+        config.section_mut::<SocialiteConfig>().set_driver(
+            "github",
+            DriverConfig::new(
+                "github-client-id",
+                "github-client-secret",
+                "https://app.example.test/login/service/github/callback",
+            ),
+        );
+    });
+"""
+
+[[example]]
+title = "Twitter OAuth 1.0a three-legged flow"
+text = "Request a temporary token, redirect the browser to `auth.url`, and pass the stored `OAuth1RequestToken` by value on callback."
+lang = "rust"
+code = """
+use laravel_rust_socialite_providers::{Error, OAuth1RequestToken, SocialUser, SocialiteManager};
+
+async fn start_twitter(manager: &SocialiteManager) -> Result<(String, OAuth1RequestToken), Error> {
+    let twitter = manager.oauth1("twitter")?;
+    let auth = twitter.request_token().await?;
+    Ok((auth.url, auth.request_token))
+}
+
+async fn finish_twitter(
+    manager: &SocialiteManager,
+    oauth_token: &str,
+    oauth_verifier: &str,
+    stored: OAuth1RequestToken,
+) -> Result<SocialUser, Error> {
+    manager
+        .oauth1("twitter")?
+        .user_from_callback(oauth_token, oauth_verifier, stored)
+        .await
+}
+"""
+
+[[example]]
+title = "Register a custom OAuth 2.0 driver"
+text = "Extend `SocialiteManager` (or `SocialiteServiceProvider`) with any standard OAuth 2.0 provider sharing the hardened HTTPS transport."
+lang = "rust"
+code = """
+use laravel_rust_socialite_providers::{OAuth2Provider, OAuth2Spec, SocialDriver, SocialiteManager};
+
+let manager = SocialiteManager::new()?;
+manager.extend("acme", |cfg, transport| {
+    let creds = cfg.credentials("acme")?;
+    let spec = OAuth2Spec::standard(
+        "acme",
+        "https://idp.acme.test/oauth/authorize",
+        "https://idp.acme.test/oauth/token",
+        "https://idp.acme.test/oauth/userinfo",
+    );
+    Ok(SocialDriver::OAuth2(OAuth2Provider::with_transport_inner(
+        creds, spec, transport,
+    )))
+});
+"""
