@@ -293,7 +293,7 @@ fn conformance_user_mapping() {
         let id = must_some(case["id"].as_str(), "id");
         let expected = &fixtures[id];
         let driver = must_some(case["driver"].as_str(), "driver");
-        let raw = must_some(case["raw"].as_object(), "raw object").clone();
+        let raw_input = must_some(case["raw"].as_object(), "raw object").clone();
 
         let profile = if driver == "twitter" {
             let creds = must_ok(
@@ -305,11 +305,14 @@ fn conformance_user_mapping() {
                 "creds",
             );
             must_ok(
-                must_ok(TwitterProvider::new(creds).build(), "twitter").map_raw_user(raw),
+                must_ok(TwitterProvider::new(creds).build(), "twitter").map_raw_user(raw_input.clone()),
                 "map twitter user",
             )
         } else {
-            must_ok(build_oauth2_from_case(case).map_raw_user(raw), "map oauth2 user")
+            must_ok(
+                build_oauth2_from_case(case).map_raw_user(raw_input.clone()),
+                "map oauth2 user",
+            )
         };
 
         assert_eq!(
@@ -337,6 +340,20 @@ fn conformance_user_mapping() {
             expected["avatar"].as_str(),
             "case {id}: avatar"
         );
+        if driver == "google" {
+            // Documented divergence (`google-raw-compat-fields`): PHP injects deprecated 4.0
+            // compatibility keys (`id`, `verified_email`, `link`) into `getRaw()`, whereas Rust
+            // preserves the original provider JSON untouched.
+            let php_raw = must_some(expected["raw"].as_object(), "google php raw");
+            assert!(
+                php_raw.contains_key("id")
+                    && php_raw.contains_key("verified_email")
+                    && php_raw.contains_key("link")
+            );
+            assert_eq!(profile.raw, raw_input, "case {id}: google raw stays unmodified");
+        } else if let Some(php_raw) = expected.get("raw").and_then(Value::as_object) {
+            assert_eq!(&profile.raw, php_raw, "case {id}: raw");
+        }
     }
 }
 
@@ -442,6 +459,68 @@ fn conformance_config_and_helpers() {
                     .collect();
                 assert_eq!(actual, exp, "case {id}");
             }
+            "oauth2_token_fields" => {
+                use laravel_rust_socialite_providers_core::{
+                    BoxFuture, Error, HttpRequest, HttpResponse, HttpTransport,
+                };
+                use std::collections::BTreeMap;
+                use std::sync::{Arc, Mutex};
+
+                struct CaptureTransport(Mutex<Option<Vec<(String, String)>>>);
+                impl HttpTransport for CaptureTransport {
+                    fn send<'a>(&'a self, req: HttpRequest) -> BoxFuture<'a, Result<HttpResponse, Error>> {
+                        if let Ok(mut slot) = self.0.lock() {
+                            *slot = req.form_body.clone();
+                        }
+                        Box::pin(async {
+                            Ok(HttpResponse {
+                                status: 400,
+                                body: Vec::new(),
+                            })
+                        })
+                    }
+                }
+
+                let capture = Arc::new(CaptureTransport(Mutex::new(None)));
+                let creds = must_ok(
+                    ProviderCredentials::new(
+                        must_some(case["client_id"].as_str(), "client_id"),
+                        must_some(case["client_secret"].as_str(), "client_secret"),
+                        must_some(case["redirect"].as_str(), "redirect"),
+                    ),
+                    "creds",
+                );
+                let mut provider = must_ok(
+                    GoogleProvider::new(creds)
+                        .with_transport(Arc::clone(&capture) as Arc<dyn HttpTransport>)
+                        .build(),
+                    "google",
+                );
+                if let Some(params) = case.get("parameters").and_then(Value::as_object) {
+                    for (k, v) in params {
+                        provider = must_ok(
+                            provider.with_param(k, must_some(v.as_str(), "param")),
+                            "with_param",
+                        );
+                    }
+                }
+                let code = must_some(case["code"].as_str(), "code");
+                let verifier = case.get("pkce_verifier").and_then(Value::as_str);
+                let rt = must_ok(tokio::runtime::Builder::new_current_thread().build(), "rt");
+                let _ = rt.block_on(provider.exchange_code(code, Some("s"), Some("s"), verifier));
+
+                let actual_pairs = must_some(
+                    capture.0.lock().ok().and_then(|mut s| s.take()),
+                    "captured form_body",
+                );
+                let actual: BTreeMap<String, String> = actual_pairs.into_iter().collect();
+                let expected_obj = must_some(expected["fields"].as_object(), "expected fields");
+                let exp: BTreeMap<String, String> = expected_obj
+                    .iter()
+                    .map(|(k, v)| (k.clone(), must_some(v.as_str(), "field str").to_owned()))
+                    .collect();
+                assert_eq!(actual, exp, "case {id}");
+            }
             other => panic!("unknown fn `{other}`"),
         }
     }
@@ -453,5 +532,5 @@ fn conformance_total_fixture_count() {
         + fixture_map("user_mapping").len()
         + fixture_map("oauth1_signing").len()
         + fixture_map("config_and_helpers").len();
-    assert_eq!(total, 49);
+    assert_eq!(total, 50);
 }

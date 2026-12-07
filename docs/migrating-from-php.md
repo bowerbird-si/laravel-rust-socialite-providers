@@ -19,8 +19,8 @@ Side-by-side equivalents for `socialiteproviders/manager`, `laravel/socialite`, 
 | `$driver->userFromTokenAndSecret($tok, $sec)` | `provider.user_from_token_and_secret(tok, sec).await?` |
 | `$driver->refreshToken($refresh)` | `provider.refresh_token(refresh).await?` |
 | `$user->getId()`, `getNickname()`, `getName()`, `getEmail()`, `getAvatar()` | `user.id`, `user.nickname`, `user.name`, `user.email`, `user.avatar` |
-| `$user->token`, `$user->tokenSecret`, `$user->refreshToken` | `user.token()`, `user.token_secret()`, `user.refresh_token()` (`SecretString`) |
-| `$user->getRaw()` | `user.raw` (`serde_json::Map<String, Value>`) |
+| `$user->token`, `$user->tokenSecret`, `$user->refreshToken` | Fields `user.token` (`SecretString`), `user.token_secret` and `user.refresh_token` (`Option<SecretString>`); plaintext accessors `user.token()` (`&str`), `user.token_secret()` and `user.refresh_token()` (`Option<&str>`) — safe `Debug` formatting applies to the `SecretString` fields, not the `&str` accessors |
+| `$user->getRaw()` | `user.raw` (`serde_json::Map<String, Value>`, original provider JSON without PHP Google 4.0 compatibility fields) |
 | `$user->email_verified` (Okta only) | `user.email_verified` (`Option<bool>`, every driver) |
 | `SocialDriverManager::getActive()` | `manager.active_drivers()` |
 | `$driver->setHttpClient($guzzle)` | `provider.with_transport(transport)` or `SocialiteServiceProvider::new().with_transport(transport)` |
@@ -73,10 +73,10 @@ Every row marked `diverged` in [`parity.toml`](../parity.toml) is listed here:
 4. **Discord `allow_gif_avatars = false` respected (`discord-boolean-allow-gif-config`):**
    PHP's `ConfigTrait::getConfig()` uses `empty($this->config[$key])`, which evaluates `empty(false)` as `true` and falls back to `true`. Rust honours `allow_gif_avatars = false` accurately.
 5. **Secret-free errors (`secret-free-errors`):**
-   Guzzle's exception messages include the request URL (Facebook's carries `access_token` and `appsecret_proof`) and a response excerpt. Rust error strings never include the URL or the JSON input, and provider error excerpts have the client secret, code, verifier, and tokens the request carried replaced with `[REDACTED]`.
+   Guzzle's exception messages include the request URL (Facebook's carries `access_token` and `appsecret_proof`) and a response excerpt. Rust error strings never include the URL, JSON input, or provider-controlled HTTP error bodies: `Error::HttpStatus` carries only the numeric status code and a locally defined category in both `Display` and `Debug`.
 6. **Strict OAuth 1.0a token responses (`oauth1-strict-token-responses`):**
-   `league/oauth1-client` parses token responses with `parse_str`, where a repeated key keeps the last value. Rust rejects repeated parameters and invalid UTF-8 with `Error::InvalidTokenResponse`.
-7. **`email_verified` and non-empty ids (`user-email-verified`):**
-   PHP's `User` has no verification flag except Okta's `email_verified` attribute. `SocialUser::email_verified` is `Some(..)` only when the provider sent an explicit claim (Google, Okta, Slack OpenID `email_verified`; Discord `verified`) and `None` otherwise. A response whose user id is empty fails with `Error::InvalidUserResponse` instead of producing an empty id.
+   `league/oauth1-client` parses token responses with `parse_str`, where a repeated key keeps the last value. Rust rejects repeated parameters, malformed percent-encoding, non-UTF-8 raw or decoded bytes, and excessive parameter counts (> 64) with `Error::InvalidTokenResponse`.
+7. **`email_verified`, non-empty ids, and raw Google payloads (`user-email-verified`, `google-raw-compat-fields`):**
+   PHP's `User` has no verification flag except Okta's `email_verified` attribute. `SocialUser::email_verified` is `Some(..)` only when the provider sent an explicit claim (Google, Okta, Slack OpenID `email_verified`; Discord `verified`) and `None` otherwise. A response whose user id is empty fails with `Error::InvalidUserResponse` instead of producing an empty id. Unlike PHP's `GoogleProvider` (which injects deprecated Socialite 4.0 `id`, `verified_email`, and `link` keys into `getRaw()`), Rust preserves the provider's original JSON object in `user.raw`.
 8. **ID tokens in `user_from_token` (`id-token-user-from-token`):**
    PHP's Google and Facebook drivers detect an ID token JWT passed to `userFromToken()` and verify it against the provider's keys. That path is not ported: `user_from_token` always calls the userinfo endpoint with the value as an access token. Verify ID tokens with an OpenID Connect library.

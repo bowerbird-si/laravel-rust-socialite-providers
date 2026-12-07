@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 
 use laravel_rust_socialite_providers_core::oauth1::parse_token_response;
 use laravel_rust_socialite_providers_core::providers::{
-    AzureProvider, DiscordProvider, FacebookProvider, GithubProvider, GoogleProvider, SlackOpenIdProvider,
-    SlackProvider, TwitterProvider,
+    AzureProvider, DiscordProvider, FacebookProvider, GithubProvider, GoogleProvider, OktaProvider,
+    SlackOpenIdProvider, SlackProvider, TwitterProvider,
 };
 use laravel_rust_socialite_providers_core::{
     BoxFuture, Error, HttpRequest, HttpResponse, HttpTransport, OAuth1Authorization, OAuth1RequestToken,
@@ -210,10 +210,61 @@ async fn token_endpoint_errors_never_echo_secrets() {
         .await
         .unwrap_err();
     let text = format!("{err} {err:?}");
-    assert!(matches!(err, Error::HttpStatus { status: 400, .. }));
-    assert!(text.contains("invalid_grant"));
+    assert!(matches!(
+        err,
+        Error::HttpStatus {
+            status: 400,
+            category: "bad request"
+        }
+    ));
+    assert!(
+        !text.contains("invalid_grant"),
+        "provider body must not echo: {text}"
+    );
     for secret in [CLIENT_SECRET, CODE, VERIFIER] {
         assert!(!text.contains(secret), "{secret} leaked: {text}");
+    }
+
+    // Okta refresh sends an Authorization: Basic header; even if the provider or a gateway echoes
+    // the base64 Basic header and a newly issued token in a 401 body, neither leaks into Display
+    // or Debug.
+    let basic_header = base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        format!("client-okta:{CLIENT_SECRET}"),
+    );
+    let okta_refresh = "okta-secret-refresh-token";
+    let okta_new_token = "newly-minted-access-token";
+    let mock = Mock::new(vec![(
+        401,
+        format!(
+            "echo Authorization: Basic {basic_header} refresh={okta_refresh} access_token={okta_new_token}"
+        )
+        .into_bytes(),
+    )]);
+    let okta = OktaProvider::new(creds("okta"), "https://dev-123.okta.test")
+        .with_transport(mock)
+        .build()
+        .unwrap();
+    let err = okta.refresh_token(okta_refresh).await.unwrap_err();
+    let text = format!("{err} {err:?}");
+    assert!(matches!(
+        err,
+        Error::HttpStatus {
+            status: 401,
+            category: "unauthorized"
+        }
+    ));
+    for secret in [
+        basic_header.as_str(),
+        CLIENT_SECRET,
+        okta_refresh,
+        okta_new_token,
+        "Basic",
+    ] {
+        assert!(
+            !text.contains(secret),
+            "{secret} leaked from Okta refresh error: {text}"
+        );
     }
 
     // A 200 whose body is a bare JSON string must not be quoted back by serde_json.
@@ -353,8 +404,53 @@ async fn oauth1_token_responses_are_strict_and_errors_redacted() {
         parse_token_response(b"oauth_token=\xff"),
         Err(Error::InvalidTokenResponse(_))
     ));
+    // Malformed percent-encoding, non-UTF-8 percent-decoded bytes, and >64 fields are rejected.
+    assert!(matches!(
+        parse_token_response(b"oauth_token=bad%ZZ&oauth_token_secret=s"),
+        Err(Error::InvalidTokenResponse(_))
+    ));
+    assert!(matches!(
+        parse_token_response(b"oauth_token=bad%2&oauth_token_secret=s"),
+        Err(Error::InvalidTokenResponse(_))
+    ));
+    assert!(matches!(
+        parse_token_response(b"oauth_token=%FF&oauth_token_secret=s"),
+        Err(Error::InvalidTokenResponse(_))
+    ));
+    let too_many: String = (0..65)
+        .map(|i| format!("k{i}=v{i}"))
+        .collect::<Vec<_>>()
+        .join("&");
+    assert!(matches!(
+        parse_token_response(too_many.as_bytes()),
+        Err(Error::InvalidTokenResponse(_))
+    ));
     let (_, _, confirmed) = parse_token_response(b"oauth_callback_confirmed=TRUE").unwrap();
     assert!(!confirmed, "only the exact value `true` confirms the callback");
+
+    // RFC 5849 Section 3.4.1.3.1: `oauth_signature` is excluded from BOTH explicit parameters
+    // and URI query parameters.
+    let base_sig = laravel_rust_socialite_providers_core::oauth1::hmac_sha1_sign(
+        "POST",
+        "https://api.twitter.com/oauth/request_token?foo=bar",
+        &[("oauth_consumer_key", "k"), ("oauth_nonce", "n")],
+        "secret",
+        None,
+    )
+    .unwrap();
+    let with_query_sig = laravel_rust_socialite_providers_core::oauth1::hmac_sha1_sign(
+        "POST",
+        "https://api.twitter.com/oauth/request_token?foo=bar&oauth_signature=must-be-ignored",
+        &[
+            ("oauth_consumer_key", "k"),
+            ("oauth_nonce", "n"),
+            ("oauth_signature", "also-ignored"),
+        ],
+        "secret",
+        None,
+    )
+    .unwrap();
+    assert_eq!(base_sig, with_query_sig);
 
     let twitter = |responses| {
         TwitterProvider::new(creds("twitter"))
@@ -563,6 +659,11 @@ async fn debug_output_redacts_every_secret() {
     let dbg = format!("{token:?}");
     assert!(!dbg.contains("at-secret-value") && !dbg.contains("rt-secret-value"));
 
+    let mut raw_with_secret = serde_json::Map::new();
+    raw_with_secret.insert(
+        "sensitive_claim".to_owned(),
+        serde_json::Value::String("raw-provider-secret-value".to_owned()),
+    );
     let user = SocialUser {
         id: "1".to_owned(),
         nickname: None,
@@ -575,12 +676,39 @@ async fn debug_output_redacts_every_secret() {
         refresh_token: Some(SecretString::new("rt-secret-value")),
         expires_in: None,
         approved_scopes: vec![],
-        raw: serde_json::Map::new(),
+        raw: raw_with_secret.clone(),
     };
     let dbg = format!("{user:?}");
-    for s in ["at-secret-value", "ts-secret-value", "rt-secret-value"] {
-        assert!(!dbg.contains(s));
+    for s in [
+        "at-secret-value",
+        "ts-secret-value",
+        "rt-secret-value",
+        "raw-provider-secret-value",
+    ] {
+        assert!(!dbg.contains(s), "{s} leaked in SocialUser Debug: {dbg}");
     }
+    assert!(
+        dbg.contains("sensitive_claim"),
+        "expected raw key metadata: {dbg}"
+    );
+
+    let driver_cfg = laravel_rust_socialite_providers_core::DriverConfig::new(
+        "cid",
+        "cfg-client-secret",
+        "https://app.example.test/callback",
+    )
+    .with_option("private_opt", "cfg-option-secret-value");
+    let cfg_dbg = format!("{driver_cfg:?}");
+    assert!(!cfg_dbg.contains("cfg-client-secret") && !cfg_dbg.contains("cfg-option-secret-value"));
+    assert!(cfg_dbg.contains("private_opt"));
+
+    let http_resp = HttpResponse {
+        status: 200,
+        body: b"{\"access_token\":\"http-response-body-secret\"}".to_vec(),
+    };
+    let resp_dbg = format!("{http_resp:?}");
+    assert!(!resp_dbg.contains("http-response-body-secret"), "{resp_dbg}");
+    assert!(resp_dbg.contains("body_len"));
 
     let provider = GoogleProvider::new(creds("google")).build().unwrap();
     assert!(!format!("{provider:?}").contains(CLIENT_SECRET));
@@ -648,4 +776,45 @@ async fn empty_user_identifiers_are_rejected() {
         google.user_from_token("tok").await,
         Err(Error::InvalidUserResponse(_))
     ));
+}
+
+#[test]
+fn custom_url_and_endpoint_query_invariants() {
+    // Path traversal after a second `://` delimiter or missing `://` must be rejected.
+    for bad in [
+        "https://idp.example.test/a://b/../c",
+        "https:idp.example.test/a/../b",
+        "https://idp.example.test/a%2e%2e/b",
+        "https://idp.example.test/a\\..\\b",
+    ] {
+        assert!(
+            OktaProvider::new(creds("okta"), bad).build().is_err(),
+            "expected Okta base_url `{bad}` to be rejected"
+        );
+    }
+
+    // Custom OAuth 2.0 auth_url with reserved, duplicate, or colliding query keys is rejected.
+    for (auth_url, extra_param) in [
+        ("https://idp.example.test/authorize?state=evil", None),
+        ("https://idp.example.test/authorize?foo=1&foo=2", None),
+        (
+            "https://idp.example.test/authorize?prompt=none",
+            Some(("prompt", "consent")),
+        ),
+    ] {
+        let spec = OAuth2Spec::standard(
+            "custom",
+            auth_url,
+            "https://idp.example.test/token",
+            "https://idp.example.test/userinfo",
+        );
+        let mut provider = OAuth2Provider::new(creds("custom"), spec).unwrap();
+        if let Some((k, v)) = extra_param {
+            provider = provider.with_param(k, v).unwrap();
+        }
+        assert!(
+            provider.authorization_url_with_state(Some("s"), None).is_err(),
+            "expected auth_url `{auth_url}` to be rejected"
+        );
+    }
 }

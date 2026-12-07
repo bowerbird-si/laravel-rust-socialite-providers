@@ -10,9 +10,10 @@ use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use reqwest::redirect::Policy;
 use rustls::crypto::ring;
 use rustls::{ClientConfig, RootCertStore};
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::Error;
-use crate::validation::{sanitize_error_body_redacting, validate_request_url};
+use crate::validation::validate_request_url;
 
 /// Default maximum upstream HTTP response size (1 MiB).
 pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 1_048_576;
@@ -95,6 +96,22 @@ impl HttpRequest {
     }
 }
 
+impl Drop for HttpRequest {
+    fn drop(&mut self) {
+        self.url.zeroize();
+        for (name, value) in &mut self.headers {
+            name.zeroize();
+            value.zeroize();
+        }
+        if let Some(pairs) = &mut self.form_body {
+            for (k, v) in pairs {
+                k.zeroize();
+                v.zeroize();
+            }
+        }
+    }
+}
+
 /// Header names whose values are credentials and are always redacted in `Debug` output.
 const SENSITIVE_HEADERS: &[&str] = &["authorization", "proxy-authorization", "cookie", "set-cookie"];
 
@@ -147,51 +164,75 @@ pub(crate) fn redact_url_query(url: &str) -> String {
 }
 
 /// Raw HTTP response returned by an [`HttpTransport`].
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// `Debug` prints only the HTTP status code and body length (never raw bytes), and `Drop`
+/// zeroizes `body` so token-bearing responses are wiped on every exit path, including early errors.
+#[derive(Clone, PartialEq, Eq)]
 pub struct HttpResponse {
     /// HTTP status code (e.g. `200`).
     pub status: u16,
-    /// Raw response body bytes (bounded by the transport's size cap).
+    /// Raw response body bytes (bounded by the transport's size cap; zeroized on drop).
     pub body: Vec<u8>,
 }
 
+impl fmt::Debug for HttpResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HttpResponse")
+            .field("status", &self.status)
+            .field("body_len", &self.body.len())
+            .finish()
+    }
+}
+
+impl Drop for HttpResponse {
+    fn drop(&mut self) {
+        self.body.zeroize();
+    }
+}
+
+/// Map an HTTP status code to a locally defined, provider-independent category label.
+#[must_use]
+pub(crate) const fn http_status_category(status: u16) -> &'static str {
+    match status {
+        300..=399 => "redirect",
+        400 => "bad request",
+        401 => "unauthorized",
+        403 => "forbidden",
+        404 => "not found",
+        429 => "rate limited",
+        402 | 405..=428 | 430..=499 => "client error",
+        500..=599 => "server error",
+        _ => "unexpected status",
+    }
+}
+
 impl HttpResponse {
-    /// Return an error when the HTTP status is outside `200..=299`, stripping control characters
-    /// and truncating the upstream body to at most 256 bytes.
+    /// Return an error when the HTTP status is outside `200..=299`.
+    ///
+    /// The error records only the status code and a locally defined category, omitting the
+    /// provider-controlled response body so echoed credentials or tokens cannot leak into logs.
+    ///
+    /// ```
+    /// use laravel_rust_socialite_providers_core::{Error, HttpResponse};
+    ///
+    /// let resp = HttpResponse { status: 401, body: b"Authorization: Basic secret".to_vec() };
+    /// let Err(err) = resp.ensure_success() else {
+    ///     panic!("expected HttpStatus");
+    /// };
+    /// assert!(matches!(err, Error::HttpStatus { status: 401, category: "unauthorized" }));
+    /// assert!(!format!("{err} {err:?}").contains("Basic"));
+    /// ```
     ///
     /// # Errors
     ///
     /// Returns [`Error::HttpStatus`] for non-2xx responses.
     pub fn ensure_success(&self) -> Result<(), Error> {
-        self.ensure_success_redacting(&[])
-    }
-
-    /// Like [`Self::ensure_success`], but first replaces every occurrence of each `secrets` value
-    /// (raw, form-encoded, and RFC 3986 percent-encoded) in the error excerpt with `[REDACTED]`.
-    ///
-    /// Built-in drivers pass the client secret, authorization code, PKCE verifier, and tokens they
-    /// sent, so a provider that echoes the request in its error body cannot leak them.
-    ///
-    /// ```
-    /// use laravel_rust_socialite_providers_core::{Error, HttpResponse};
-    ///
-    /// let resp = HttpResponse { status: 400, body: b"bad client_secret=hunter2-secret".to_vec() };
-    /// let Err(Error::HttpStatus { body, .. }) = resp.ensure_success_redacting(&["hunter2-secret"]) else {
-    ///     panic!("expected HttpStatus");
-    /// };
-    /// assert_eq!(body, "bad client_secret=[REDACTED]");
-    /// ```
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::HttpStatus`] for non-2xx responses.
-    pub fn ensure_success_redacting(&self, secrets: &[&str]) -> Result<(), Error> {
         if (200..300).contains(&self.status) {
             Ok(())
         } else {
             Err(Error::HttpStatus {
                 status: self.status,
-                body: sanitize_error_body_redacting(&self.body, secrets),
+                category: http_status_category(self.status),
             })
         }
     }
@@ -415,7 +456,7 @@ impl HttpTransport for ReqwestTransport {
                 });
             }
 
-            let mut body = Vec::new();
+            let mut body = Zeroizing::new(Vec::new());
             while let Some(chunk) = response.chunk().await.map_err(transport_error)? {
                 if body.len().saturating_add(chunk.len()) > self.max_response_bytes {
                     return Err(Error::ResponseTooLarge {
@@ -425,7 +466,10 @@ impl HttpTransport for ReqwestTransport {
                 body.extend_from_slice(&chunk);
             }
 
-            Ok(HttpResponse { status, body })
+            Ok(HttpResponse {
+                status,
+                body: std::mem::take(&mut *body),
+            })
         })
     }
 }

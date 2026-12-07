@@ -48,6 +48,20 @@
       "fn": "parse_approved_scopes",
       "driver": "azure",
       "body": {}
+    },
+    {
+      "id": "oauth2-token-fields-custom-params",
+      "fn": "oauth2_token_fields",
+      "driver": "google",
+      "client_id": "google-client",
+      "client_secret": "google-secret",
+      "redirect": "https://app.example.test/callback",
+      "code": "auth-code-123",
+      "pkce_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+      "parameters": {
+        "access_type": "offline",
+        "prompt": "consent"
+      }
     }
   ]
 }

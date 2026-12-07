@@ -101,6 +101,7 @@ impl SocialUser {
 
 impl fmt::Debug for SocialUser {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let raw_keys: Vec<&str> = self.raw.keys().map(String::as_str).collect();
         f.debug_struct("SocialUser")
             .field("id", &self.id)
             .field("nickname", &self.nickname)
@@ -113,7 +114,7 @@ impl fmt::Debug for SocialUser {
             .field("refresh_token", &self.refresh_token)
             .field("expires_in", &self.expires_in)
             .field("approved_scopes", &self.approved_scopes)
-            .field("raw", &self.raw)
+            .field("raw_keys", &raw_keys)
             .finish()
     }
 }
@@ -449,11 +450,12 @@ impl DriverConfig {
 
 impl fmt::Debug for DriverConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let option_keys: Vec<&str> = self.options.keys().map(String::as_str).collect();
         f.debug_struct("DriverConfig")
             .field("client_id", &self.client_id)
             .field("client_secret", &self.client_secret)
             .field("redirect_uri", &self.redirect_uri)
-            .field("options", &self.options)
+            .field("option_keys", &option_keys)
             .field("scopes", &self.scopes)
             .finish()
     }

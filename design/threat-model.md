@@ -275,10 +275,12 @@ Run one with `cargo +nightly fuzz run <target> -- -max_total_time=60`.
 
 ## Out of scope: what the application must do
 
-- **Session storage.** Keep `state`, the PKCE verifier, and the `OAuth1RequestToken` in a
-  server-side session (or an encrypted, authenticated cookie), behind a `Secure`, `HttpOnly`,
-  `SameSite=Lax` session cookie. Remove them before calling `exchange_code` or
-  `user_from_callback`, whatever the outcome. Regenerate the session ID after sign-in.
+- **Session storage.** Keep `state`, the PKCE verifier, and the `OAuth1RequestToken` in an atomic
+  server-side session store behind a `Secure`, `HttpOnly`, `SameSite=Lax` session cookie, and
+  consume (delete) them atomically before calling `exchange_code` or `user_from_callback`, whatever
+  the outcome. Do not rely on stateless client-side cookies (even encrypted and authenticated ones)
+  for one-time transaction state, because sending a replacement cookie cannot invalidate an earlier
+  copy held by an attacker. Regenerate the session ID after sign-in.
 - **Account linking.** Key accounts on `(driver, id)`, never on `email`. Link to an existing account
   by email only when `email_verified == Some(true)` and the provider is trusted to assert it. For
   Azure, also check the `tid` (tenant) claim or restrict `tenant` to your own tenant. For Slack, key

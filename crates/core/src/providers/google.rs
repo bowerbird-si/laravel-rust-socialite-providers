@@ -119,13 +119,14 @@ impl GoogleProvider {
             scope_style: ScopeStyle::Standard,
             fixed_auth_params: Vec::new(),
             refresh_style: RefreshStyle::FormPreserveRefreshToken,
-            user_fetcher: Some(Arc::new(|transport, creds, _scopes, token| {
+            user_fetcher: Some(Arc::new(|transport, _creds, _scopes, token| {
                 Box::pin(async move {
+                    let token = zeroize::Zeroizing::new(token);
                     let req = HttpRequest::get(USER_URL)
                         .header("Accept", "application/json")
-                        .header("Authorization", format!("Bearer {token}"));
+                        .header("Authorization", format!("Bearer {}", token.as_str()));
                     let resp = transport.send(req).await?;
-                    resp.ensure_success_redacting(&[&token, creds.client_secret()])?;
+                    resp.ensure_success()?;
                     parse_json_object(&resp.body).map_err(Error::InvalidUserResponse)
                 })
             })),

@@ -173,20 +173,21 @@ impl FacebookProvider {
                 let fetcher_base = fetcher_base.clone();
                 let fields_joined = fields_joined.clone();
                 Box::pin(async move {
+                    let token = zeroize::Zeroizing::new(token);
                     let mut params = vec![
-                        ("access_token".to_owned(), token.clone()),
+                        ("access_token".to_owned(), token.as_str().to_owned()),
                         ("fields".to_owned(), fields_joined),
                     ];
                     if !creds.client_secret().is_empty() {
                         params.push((
                             "appsecret_proof".to_owned(),
-                            hmac_sha256_hex(creds.client_secret(), &token),
+                            hmac_sha256_hex(creds.client_secret(), token.as_str()),
                         ));
                     }
                     let url = format!("{fetcher_base}?{}", encode_form_body(&params));
                     let req = HttpRequest::get(url).header("Accept", "application/json");
                     let resp = transport.send(req).await?;
-                    resp.ensure_success_redacting(&[&token, creds.client_secret()])?;
+                    resp.ensure_success()?;
                     parse_json_object(&resp.body).map_err(Error::InvalidUserResponse)
                 })
             })),

@@ -1,7 +1,7 @@
 {
     "generated_by": {
         "generator": "conformance/php/generate.php",
-        "php": "8.4.27",
+        "php": "8.5.12",
         "packages": {
             "carbonphp/carbon-doctrine-types": "3.2.1",
             "doctrine/inflector": "2.1.1",
@@ -73,7 +73,20 @@
                 "nickname": null,
                 "name": "Ada Lovelace",
                 "email": "ada@example.test",
-                "avatar": "https://lh3.googleusercontent.com/a/ada"
+                "avatar": "https://lh3.googleusercontent.com/a/ada",
+                "raw": {
+                    "sub": "110169484474386276334",
+                    "name": "Ada Lovelace",
+                    "given_name": "Ada",
+                    "family_name": "Lovelace",
+                    "picture": "https://lh3.googleusercontent.com/a/ada",
+                    "email": "ada@example.test",
+                    "email_verified": true,
+                    "profile": "https://plus.google.com/110169484474386276334",
+                    "id": "110169484474386276334",
+                    "verified_email": true,
+                    "link": "https://plus.google.com/110169484474386276334"
+                }
             }
         },
         {
@@ -83,7 +96,14 @@
                 "nickname": null,
                 "name": null,
                 "email": "min@example.test",
-                "avatar": null
+                "avatar": null,
+                "raw": {
+                    "sub": "999888777",
+                    "email": "min@example.test",
+                    "id": "999888777",
+                    "verified_email": null,
+                    "link": null
+                }
             }
         },
         {
@@ -93,7 +113,15 @@
                 "nickname": "octocat",
                 "name": "The Octocat",
                 "email": "octocat@github.com",
-                "avatar": "https://avatars.githubusercontent.com/u/583231?v=4"
+                "avatar": "https://avatars.githubusercontent.com/u/583231?v=4",
+                "raw": {
+                    "id": 583231,
+                    "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+                    "login": "octocat",
+                    "name": "The Octocat",
+                    "email": "octocat@github.com",
+                    "avatar_url": "https://avatars.githubusercontent.com/u/583231?v=4"
+                }
             }
         },
         {
@@ -103,7 +131,15 @@
                 "nickname": "ghost-user",
                 "name": null,
                 "email": null,
-                "avatar": "https://avatars.githubusercontent.com/u/42?v=4"
+                "avatar": "https://avatars.githubusercontent.com/u/42?v=4",
+                "raw": {
+                    "id": 42,
+                    "node_id": "MDQ6VXNlcjQy",
+                    "login": "ghost-user",
+                    "name": null,
+                    "email": null,
+                    "avatar_url": "https://avatars.githubusercontent.com/u/42?v=4"
+                }
             }
         },
         {
@@ -113,7 +149,19 @@
                 "nickname": null,
                 "name": "Grace Hopper",
                 "email": "grace@example.test",
-                "avatar": "https://avatars.slack-edge.com/grace_512.png"
+                "avatar": "https://avatars.slack-edge.com/grace_512.png",
+                "raw": {
+                    "ok": true,
+                    "user": {
+                        "id": "U0G9QF9C6",
+                        "name": "Grace Hopper",
+                        "email": "grace@example.test",
+                        "image_512": "https://avatars.slack-edge.com/grace_512.png"
+                    },
+                    "team": {
+                        "id": "T0G9PQBBK"
+                    }
+                }
             }
         },
         {
@@ -123,7 +171,16 @@
                 "nickname": null,
                 "name": "Slack OIDC User",
                 "email": "slack.oidc@example.test",
-                "avatar": "https://avatars.slack-edge.com/oidc.jpg"
+                "avatar": "https://avatars.slack-edge.com/oidc.jpg",
+                "raw": {
+                    "ok": true,
+                    "sub": "U0R7JM",
+                    "https://slack.com/user_id": "U0R7JM",
+                    "https://slack.com/team_id": "T0R7JM",
+                    "email": "slack.oidc@example.test",
+                    "name": "Slack OIDC User",
+                    "picture": "https://avatars.slack-edge.com/oidc.jpg"
+                }
             }
         },
         {
@@ -133,7 +190,18 @@
                 "nickname": null,
                 "name": "Linus Example",
                 "email": "linus@example.test",
-                "avatar": "https://platform-lookaside.fbsbx.com/avatar.jpg"
+                "avatar": "https://platform-lookaside.fbsbx.com/avatar.jpg",
+                "raw": {
+                    "id": "1020304050",
+                    "name": "Linus Example",
+                    "email": "linus@example.test",
+                    "link": "https://www.facebook.com/app_scoped_user_id/1020304050/",
+                    "picture": {
+                        "data": {
+                            "url": "https://platform-lookaside.fbsbx.com/avatar.jpg"
+                        }
+                    }
+                }
             }
         },
         {
@@ -143,7 +211,10 @@
                 "nickname": null,
                 "name": null,
                 "email": null,
-                "avatar": null
+                "avatar": null,
+                "raw": {
+                    "id": "99887766"
+                }
             }
         },
         {
@@ -153,7 +224,13 @@
                 "nickname": null,
                 "name": "Adele Vance",
                 "email": "AdeleV@contoso.onmicrosoft.com",
-                "avatar": null
+                "avatar": null,
+                "raw": {
+                    "id": "87d349ed-44d7-43e1-9a83-5f2406dee5bd",
+                    "displayName": "Adele Vance",
+                    "userPrincipalName": "AdeleV@contoso.onmicrosoft.com",
+                    "mail": "AdeleV@contoso.com"
+                }
             }
         },
         {
@@ -163,7 +240,17 @@
                 "nickname": "Jimmy",
                 "name": "John Doe",
                 "email": "john.doe@example.test",
-                "avatar": null
+                "avatar": null,
+                "raw": {
+                    "sub": "00uid4BxXw6I6TV4m0g3",
+                    "name": "John Doe",
+                    "nickname": "Jimmy",
+                    "given_name": "John",
+                    "family_name": "Doe",
+                    "email": "john.doe@example.test",
+                    "email_verified": true,
+                    "profile": "https://example.okta.com/john.doe"
+                }
             }
         },
         {
@@ -173,7 +260,14 @@
                 "nickname": "jdoe",
                 "name": "Jane Doe",
                 "email": "jane@gitlab.example.test",
-                "avatar": "https://gitlab.example.test/uploads/-/system/user/avatar/1001/avatar.png"
+                "avatar": "https://gitlab.example.test/uploads/-/system/user/avatar/1001/avatar.png",
+                "raw": {
+                    "id": 1001,
+                    "username": "jdoe",
+                    "name": "Jane Doe",
+                    "email": "jane@gitlab.example.test",
+                    "avatar_url": "https://gitlab.example.test/uploads/-/system/user/avatar/1001/avatar.png"
+                }
             }
         },
         {
@@ -183,7 +277,14 @@
                 "nickname": "TwitchDev",
                 "name": "TwitchDev",
                 "email": "twitchdev@example.test",
-                "avatar": "https://static-cdn.jtvnw.net/jtv_user_pictures/twitchdev.png"
+                "avatar": "https://static-cdn.jtvnw.net/jtv_user_pictures/twitchdev.png",
+                "raw": {
+                    "id": "141981764",
+                    "login": "twitchdev",
+                    "display_name": "TwitchDev",
+                    "email": "twitchdev@example.test",
+                    "profile_image_url": "https://static-cdn.jtvnw.net/jtv_user_pictures/twitchdev.png"
+                }
             }
         },
         {
@@ -193,7 +294,14 @@
                 "nickname": "Nelly#1337",
                 "name": "Nelly",
                 "email": "nelly@discord.example.test",
-                "avatar": "https://cdn.discordapp.com/avatars/80351110224678912/8342729096ea3675442027381ff50dfe.jpg"
+                "avatar": "https://cdn.discordapp.com/avatars/80351110224678912/8342729096ea3675442027381ff50dfe.jpg",
+                "raw": {
+                    "id": "80351110224678912",
+                    "username": "Nelly",
+                    "discriminator": "1337",
+                    "email": "nelly@discord.example.test",
+                    "avatar": "8342729096ea3675442027381ff50dfe"
+                }
             }
         },
         {
@@ -203,7 +311,14 @@
                 "nickname": "nelly",
                 "name": "nelly",
                 "email": "nelly@discord.example.test",
-                "avatar": "https://cdn.discordapp.com/avatars/80351110224678912/a_8342729096ea3675442027381ff50dfe.gif"
+                "avatar": "https://cdn.discordapp.com/avatars/80351110224678912/a_8342729096ea3675442027381ff50dfe.gif",
+                "raw": {
+                    "id": "80351110224678912",
+                    "username": "nelly",
+                    "discriminator": "0",
+                    "email": "nelly@discord.example.test",
+                    "avatar": "a_8342729096ea3675442027381ff50dfe"
+                }
             }
         },
         {
@@ -213,7 +328,14 @@
                 "nickname": "nelly",
                 "name": "nelly",
                 "email": null,
-                "avatar": "https://cdn.discordapp.com/avatars/80351110224678912/8342729096ea3675442027381ff50dfe.webp"
+                "avatar": "https://cdn.discordapp.com/avatars/80351110224678912/8342729096ea3675442027381ff50dfe.webp",
+                "raw": {
+                    "id": "80351110224678912",
+                    "username": "nelly",
+                    "discriminator": "0",
+                    "email": null,
+                    "avatar": "8342729096ea3675442027381ff50dfe"
+                }
             }
         },
         {
@@ -223,7 +345,14 @@
                 "nickname": "noavatar",
                 "name": "noavatar",
                 "email": "noavatar@example.test",
-                "avatar": null
+                "avatar": null,
+                "raw": {
+                    "id": "80351110224678912",
+                    "username": "noavatar",
+                    "discriminator": "0",
+                    "email": "noavatar@example.test",
+                    "avatar": null
+                }
             }
         },
         {

@@ -98,11 +98,12 @@ impl GithubProvider {
             scope_style: ScopeStyle::Standard,
             fixed_auth_params: Vec::new(),
             refresh_style: RefreshStyle::FormCredentials,
-            user_fetcher: Some(Arc::new(|transport, creds, scopes, token| {
+            user_fetcher: Some(Arc::new(|transport, _creds, scopes, token| {
                 Box::pin(async move {
-                    let req = github_get(USER_URL, &token);
+                    let token = zeroize::Zeroizing::new(token);
+                    let req = github_get(USER_URL, token.as_str());
                     let resp = transport.send(req).await?;
-                    resp.ensure_success_redacting(&[&token, creds.client_secret()])?;
+                    resp.ensure_success()?;
                     let mut user = parse_json_object(&resp.body).map_err(Error::InvalidUserResponse)?;
 
                     // PHP parity (`GithubProvider::getUserByToken`): with `user:email`, the email is
@@ -110,7 +111,7 @@ impl GithubProvider {
                     // null when there is none or the lookup fails. The public `/user` email is
                     // never used in that case.
                     if scopes.iter().any(|s| s == "user:email") {
-                        let primary = fetch_primary_verified_email(&transport, &token).await;
+                        let primary = fetch_primary_verified_email(&transport, token.as_str()).await;
                         user.insert("email".to_owned(), primary.map_or(Value::Null, Value::String));
                     }
 

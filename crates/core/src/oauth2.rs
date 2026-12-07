@@ -1,12 +1,13 @@
 //! OAuth 2.0 (RFC 6749 + RFC 7636 PKCE `S256`) provider engine.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Map, Value};
+use url::Url;
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::http::{BoxFuture, HttpRequest, HttpTransport, default_transport, encode_form_body};
@@ -15,7 +16,7 @@ use crate::validation::{check_not_reserved_param, is_valid_pkce_verifier, json_e
 use crate::{Error, OAuth2Authorization, OAuth2Token, ProviderCredentials, SecretString, SocialUser};
 
 /// Normalized profile fields extracted from a provider's raw userinfo JSON object.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct MappedProfile {
     /// Provider-unique user identifier.
     pub id: String,
@@ -32,6 +33,21 @@ pub struct MappedProfile {
     pub avatar: Option<String>,
     /// Normalized raw object (usually the provider's JSON object, or `data[0]` for Twitch).
     pub raw: Map<String, Value>,
+}
+
+impl fmt::Debug for MappedProfile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let raw_keys: Vec<&str> = self.raw.keys().map(String::as_str).collect();
+        f.debug_struct("MappedProfile")
+            .field("id", &self.id)
+            .field("nickname", &self.nickname)
+            .field("name", &self.name)
+            .field("email", &self.email)
+            .field("email_verified", &self.email_verified)
+            .field("avatar", &self.avatar)
+            .field("raw_keys", &raw_keys)
+            .finish()
+    }
 }
 
 /// Callback type that fetches raw userinfo JSON using an access token.
@@ -479,6 +495,35 @@ impl OAuth2Provider {
             set_field(&mut fields, k, v.clone());
         }
 
+        let parsed_auth = Url::parse(&self.spec.auth_url).map_err(|err| Error::InvalidUrl {
+            field: "auth_url".to_owned(),
+            message: err.to_string(),
+        })?;
+        if parsed_auth.fragment().is_some() {
+            return Err(Error::InvalidUrl {
+                field: "auth_url".to_owned(),
+                message: "authorization URL must not contain a fragment".to_owned(),
+            });
+        }
+        let mut existing_keys = HashSet::new();
+        for (existing_key, _) in parsed_auth.query_pairs() {
+            check_not_reserved_param(&existing_key)?;
+            if !existing_keys.insert(existing_key.into_owned()) {
+                return Err(Error::InvalidUrl {
+                    field: "auth_url".to_owned(),
+                    message: "authorization URL contains duplicate query parameter".to_owned(),
+                });
+            }
+        }
+        for (generated_key, _) in &fields {
+            if existing_keys.contains(generated_key.as_str()) {
+                return Err(Error::InvalidUrl {
+                    field: "auth_url".to_owned(),
+                    message: format!("authorization URL query already defines parameter `{generated_key}`"),
+                });
+            }
+        }
+
         let query = encode_form_body(&fields);
         let sep = if self.spec.auth_url.contains('?') {
             '&'
@@ -646,11 +691,9 @@ impl OAuth2Provider {
             }
         }
 
-        let mut resp = self.transport.send(req.form(form)).await?;
-        resp.ensure_success_redacting(&[self.credentials.client_secret(), refresh_token])?;
-        let parsed = parse_json_object(&resp.body).map_err(Error::InvalidTokenResponse);
-        resp.body.zeroize();
-        let mut body = parsed?;
+        let resp = self.transport.send(req.form(form)).await?;
+        resp.ensure_success()?;
+        let mut body = parse_json_object(&resp.body).map_err(Error::InvalidTokenResponse)?;
 
         let access_token = take_secret_field(&mut body, "access_token");
         let new_refresh = take_secret_field(&mut body, "refresh_token").or_else(|| {
@@ -705,20 +748,20 @@ impl OAuth2Provider {
             fields.push(("code_verifier".to_owned(), verifier.to_owned()));
         }
 
+        // Mirror PHP `AbstractProvider::getTokenFields`: merge non-reserved custom parameters.
+        for (k, v) in &self.parameters {
+            check_not_reserved_param(k)?;
+            set_field(&mut fields, k, v.clone());
+        }
+
         let req = HttpRequest::post(&self.spec.token_url)
             .header("Accept", "application/json")
             .form(fields);
 
-        let mut resp = self.transport.send(req).await?;
-        let mut secrets = vec![self.credentials.client_secret(), code];
-        if let Some(verifier) = pkce_verifier {
-            secrets.push(verifier);
-        }
-        resp.ensure_success_redacting(&secrets)?;
+        let resp = self.transport.send(req).await?;
+        resp.ensure_success()?;
 
-        let parsed = parse_json_object(&resp.body).map_err(Error::InvalidTokenResponse);
-        resp.body.zeroize();
-        let mut body = parsed?;
+        let mut body = parse_json_object(&resp.body).map_err(Error::InvalidTokenResponse)?;
 
         if matches!(self.spec.scope_style, ScopeStyle::SlackUserScope) {
             let authed_user = match body.remove("authed_user") {
@@ -750,7 +793,7 @@ impl OAuth2Provider {
             .header("Accept", "application/json")
             .header("Authorization", format!("Bearer {access_token}"));
         let resp = self.transport.send(req).await?;
-        resp.ensure_success_redacting(&[access_token, self.credentials.client_secret()])?;
+        resp.ensure_success()?;
         parse_json_object(&resp.body).map_err(Error::InvalidUserResponse)
     }
 }

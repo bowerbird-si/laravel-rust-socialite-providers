@@ -126,6 +126,9 @@ pub(crate) fn signature_base_string(
     // Combine query parameters from the URI with provided OAuth/body parameters.
     let mut encoded_pairs: Vec<(String, String)> = Vec::new();
     for (k, v) in parsed.query_pairs() {
+        if k == "oauth_signature" {
+            continue;
+        }
         encoded_pairs.push((percent_encode(&k), percent_encode(&v)));
     }
     for (k, v) in parameters {
@@ -317,12 +320,10 @@ impl OAuth1Provider {
             .header("Authorization", auth_header)
             .header("Accept", "application/x-www-form-urlencoded");
 
-        let mut resp = self.transport.send(req).await?;
-        resp.ensure_success_redacting(&[self.credentials.client_secret()])?;
+        let resp = self.transport.send(req).await?;
+        resp.ensure_success()?;
 
-        let parsed = parse_form_response(&resp.body);
-        resp.body.zeroize();
-        let mut parsed = parsed?;
+        let mut parsed = parse_form_response(&resp.body)?;
         if parsed.get("oauth_callback_confirmed") != Some("true") {
             return Err(Error::CallbackNotConfirmed);
         }
@@ -401,17 +402,11 @@ impl OAuth1Provider {
             .header("Authorization", auth_header)
             .header("Accept", "application/x-www-form-urlencoded");
 
-        let mut resp = self.transport.send(req).await?;
-        resp.ensure_success_redacting(&[
-            self.credentials.client_secret(),
-            stored.token_secret.expose(),
-            callback_verifier,
-        ])?;
+        let resp = self.transport.send(req).await?;
+        resp.ensure_success()?;
         drop(stored);
 
-        let parsed = parse_form_response(&resp.body);
-        resp.body.zeroize();
-        let mut parsed = parsed?;
+        let mut parsed = parse_form_response(&resp.body)?;
         let access_token = parsed.take_non_empty("oauth_token").ok_or_else(|| {
             Error::InvalidTokenResponse("OAuth 1.0a access_token response missing `oauth_token`".to_owned())
         })?;
@@ -473,7 +468,7 @@ impl OAuth1Provider {
             .header("Accept", "application/json");
 
         let resp = self.transport.send(req).await?;
-        resp.ensure_success_redacting(&[self.credentials.client_secret(), token, token_secret])?;
+        resp.ensure_success()?;
 
         let raw = parse_json_object(&resp.body).map_err(Error::InvalidUserResponse)?;
         let profile = map_checked(&self.spec.user_mapper, raw)?;
@@ -540,11 +535,73 @@ impl Drop for FormResponse {
     }
 }
 
+/// Maximum number of form fields accepted in an OAuth 1.0a token response.
+const MAX_FORM_FIELDS: usize = 64;
+
+fn decode_hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Strictly decode a single `application/x-www-form-urlencoded` key or value component.
+///
+/// Rejects truncated or non-hex `%` escapes and non-UTF-8 decoded byte sequences instead of
+/// substituting U+FFFD replacement characters.
+fn decode_form_component(raw: &[u8]) -> Result<Zeroizing<String>, Error> {
+    let mut bytes = Zeroizing::new(Vec::with_capacity(raw.len()));
+    let mut i = 0;
+    while i < raw.len() {
+        match raw[i] {
+            b'+' => {
+                bytes.push(b' ');
+                i += 1;
+            }
+            b'%' => {
+                if i + 2 >= raw.len() {
+                    return Err(Error::InvalidTokenResponse(
+                        "OAuth 1.0a token response contains truncated percent-encoding".to_owned(),
+                    ));
+                }
+                let hi = decode_hex_nibble(raw[i + 1]).ok_or_else(|| {
+                    Error::InvalidTokenResponse(
+                        "OAuth 1.0a token response contains invalid percent-encoding".to_owned(),
+                    )
+                })?;
+                let lo = decode_hex_nibble(raw[i + 2]).ok_or_else(|| {
+                    Error::InvalidTokenResponse(
+                        "OAuth 1.0a token response contains invalid percent-encoding".to_owned(),
+                    )
+                })?;
+                bytes.push((hi << 4) | lo);
+                i += 3;
+            }
+            b => {
+                bytes.push(b);
+                i += 1;
+            }
+        }
+    }
+    let owned = std::mem::take(&mut *bytes);
+    match String::from_utf8(owned) {
+        Ok(s) => Ok(Zeroizing::new(s)),
+        Err(err) => {
+            let mut bad = err.into_bytes();
+            bad.zeroize();
+            Err(Error::InvalidTokenResponse(
+                "OAuth 1.0a token response decoded parameter is not valid UTF-8".to_owned(),
+            ))
+        }
+    }
+}
+
 /// Parse an OAuth 1.0a token response (RFC 5849 Section 2.1 and 2.3).
 ///
-/// Rejects non-UTF-8 bodies and repeated keys: a response with two `oauth_token` or two
-/// `oauth_callback_confirmed` values is ambiguous, and picking either would let a parser
-/// differential decide which credentials are used.
+/// Rejects non-UTF-8 raw or percent-decoded bodies, malformed `%` escapes, excessive field counts,
+/// and repeated keys in O(n) time.
 fn parse_form_response(body: &[u8]) -> Result<FormResponse, Error> {
     if std::str::from_utf8(body).is_err() {
         return Err(Error::InvalidTokenResponse(
@@ -552,13 +609,29 @@ fn parse_form_response(body: &[u8]) -> Result<FormResponse, Error> {
         ));
     }
     let mut out = FormResponse(Vec::new());
-    for (k, v) in url::form_urlencoded::parse(body) {
-        if out.0.iter().any(|(existing, _)| existing.as_str() == k.as_ref()) {
+    let mut seen = std::collections::HashSet::new();
+    for pair in body.split(|&b| b == b'&') {
+        if pair.is_empty() {
+            continue;
+        }
+        if out.0.len() >= MAX_FORM_FIELDS {
+            return Err(Error::InvalidTokenResponse(
+                "OAuth 1.0a token response exceeds maximum parameter count".to_owned(),
+            ));
+        }
+        let (raw_key, raw_value) = match pair.iter().position(|&b| b == b'=') {
+            Some(eq) => (&pair[..eq], &pair[eq + 1..]),
+            None => (pair, &[][..]),
+        };
+        let mut key = decode_form_component(raw_key)?;
+        let mut value = decode_form_component(raw_value)?;
+        if !seen.insert(key.as_str().to_owned()) {
             return Err(Error::InvalidTokenResponse(
                 "OAuth 1.0a token response repeats a parameter".to_owned(),
             ));
         }
-        out.0.push((k.into_owned(), v.into_owned()));
+        out.0
+            .push((std::mem::take(&mut *key), std::mem::take(&mut *value)));
     }
     Ok(out)
 }

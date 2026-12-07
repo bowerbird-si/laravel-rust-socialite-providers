@@ -1,7 +1,7 @@
 # laravel-rust-socialite-providers
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-socialite-providers/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-socialite-providers/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-socialite-providers?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-socialite-providers) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-socialite-providers?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-socialite-providers) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2049%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-socialite-providers/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-socialite-providers/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-socialite-providers?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-socialite-providers) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-socialite-providers?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-socialite-providers) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2050%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
 Rust port of [`socialiteproviders/manager`](https://github.com/SocialiteProviders/Manager): extensible social login manager and all 10 BookStack social login drivers (`google`, `github`, `slack`, `facebook`, `azure`, `okta`, `gitlab`, `twitch`, `discord`, and OAuth 1.0a `twitter`, plus `slack-openid`) for Laravel for Rust.
@@ -24,8 +24,30 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use laravel_rust_socialite_providers::{
-    BoxFuture, DriverConfig, Error, HttpRequest, HttpResponse, HttpTransport, SocialiteManager,
+    BoxFuture, DriverConfig, Error, HttpRequest, HttpResponse, HttpTransport, OAuth2Provider,
+    SocialUser, SocialiteManager,
 };
+
+/// Atomically consume the one-time `state` and PKCE verifier from the server-side session before
+/// verifying the callback. Calling this handler a second time with the same session and callback
+/// parameters fails with [`Error::StateMismatch`].
+async fn handle_callback(
+    google: &OAuth2Provider,
+    session: &mut HashMap<&'static str, String>,
+    callback_code: &str,
+    callback_state: Option<&str>,
+) -> Result<SocialUser, Error> {
+    let expected_state = session.remove("oauth_state");
+    let verifier = session.remove("oauth_verifier");
+    google
+        .exchange_code(
+            callback_code,
+            callback_state,
+            expected_state.as_deref(),
+            verifier.as_deref(),
+        )
+        .await
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {
@@ -42,10 +64,10 @@ async fn main() -> Result<(), Error> {
     );
     let google = manager.oauth2("google")?;
 
-    // 1. Redirect route: keep `state` and the PKCE verifier in the server-side session, then send
-    //    the browser to `auth.url`.
+    // 1. Redirect route: keep `state` and the PKCE verifier in an atomic server-side session
+    //    store, then send the browser to `auth.url`.
     let auth = google.authorization_request()?;
-    let mut session: HashMap<&str, String> = HashMap::new();
+    let mut session: HashMap<&'static str, String> = HashMap::new();
     if let Some(state) = &auth.state {
         session.insert("oauth_state", state.expose().to_owned());
     }
@@ -58,27 +80,17 @@ async fn main() -> Result<(), Error> {
     let callback_code = "code-from-google";
     let callback_state = auth.state.as_ref().map(|s| s.expose().to_owned());
 
-    // Take (remove) the stored values first, so they are used at most once, whatever happens next.
-    let expected_state = session.remove("oauth_state");
-    let verifier = session.remove("oauth_verifier");
-    let user = google
-        .exchange_code(
-            callback_code,
-            callback_state.as_deref(),
-            expected_state.as_deref(),
-            verifier.as_deref(),
-        )
-        .await?;
+    let user = handle_callback(&google, &mut session, callback_code, callback_state.as_deref()).await?;
 
     // Never log `user.token()`; `SocialUser`'s Debug output redacts it. Link accounts by email
     // only when the provider asserted it is verified.
     println!("Signed in Google user {} ({:?})", user.id, user.name);
     println!("Email {:?}, verified: {:?}", user.email, user.email_verified);
 
-    // A forged or replayed callback fails: the stored state is gone, or does not match.
-    let replay = google
-        .exchange_code(callback_code, Some("forged-state"), None, None)
-        .await;
+    // Replaying the exact same callback against the same session fails because the first call
+    // consumed the stored state and PKCE verifier.
+    let replay =
+        handle_callback(&google, &mut session, callback_code, callback_state.as_deref()).await;
     assert!(matches!(replay, Err(Error::StateMismatch)));
     println!("Replayed callback rejected: {}", replay.is_err());
     Ok(())
@@ -118,7 +130,7 @@ Follows [socialiteproviders/manager](https://github.com/SocialiteProviders/Manag
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | 21 | 13 | 8 | 0 | 49 | 2026-12-07 |
+| full | 22 | 13 | 9 | 0 | 50 | 2026-12-07 |
 
 Fixtures are generated by PHP itself: PHP 8.4, laravel/socialite 5.33.0, socialiteproviders/discord 4.2.0, socialiteproviders/gitlab 4.1.0, socialiteproviders/manager 4.10.0, socialiteproviders/microsoft-azure 5.2.1, socialiteproviders/okta 4.5.0, socialiteproviders/twitch 5.4.0.
 
@@ -130,9 +142,9 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 - **Explicit state hand-off and PKCE `S256` defaults:** `authorization_request()` and `request_token()` return explicit state/verifier/request-token hand-off values instead of mutating hidden session state, and PKCE `S256` is enabled by default on supporting OAuth 2.0 providers (toggleable via `.pkce(bool)`). Remove the stored values from the session before the callback call; `user_from_callback` consumes the OAuth 1.0a request token, and PKCE verifiers must match RFC 7636.
 - **Reserved protocol parameters rejected in `with_params`:** `client_id`, `client_secret`, `redirect_uri`, `response_type`, `state`, `code_challenge`, `code_challenge_method`, `code`, `code_verifier`, and `grant_type` cannot be overwritten via custom query parameters. Other keys (such as `scope`) replace the generated value, as PHP's `array_merge` does.
 - **Strict URL/segment validation and hardened HTTP transport:** custom base URLs (`okta`, `gitlab`, `azure.graph_url`) and segments (`azure.tenant`, `okta.auth_server_id`, `facebook.graph_version`, Discord avatar hashes) are validated against traversal and injection; the default `ReqwestTransport` uses pure-Rust TLS (`rustls`), enforces HTTPS on every request, disables redirects, sets timeouts, and caps responses at 1 MiB; tokens and secrets are redacted in `Debug` and zeroized on drop.
-- **Secret-free errors:** error strings never include the request URL, the JSON input, or the client secret, code, verifier, or tokens a request carried; provider error excerpts are redacted and truncated to 256 bytes.
-- **Strict OAuth 1.0a token responses:** a response with a repeated parameter or invalid UTF-8 is rejected, where PHP's `parse_str` keeps the last value.
-- **`email_verified` on `SocialUser`:** set only from an explicit provider claim (Google, Okta, and Slack OpenID `email_verified`; Discord `verified`), otherwise `None`. An empty user id is rejected. Link accounts by email only when it is `Some(true)`.
+- **Secret-free errors:** error strings never include the request URL, JSON input, or provider-controlled HTTP error bodies (`Error::HttpStatus` exposes only the status code and a locally defined category).
+- **Strict OAuth 1.0a token responses:** a response with a repeated parameter, malformed percent-encoding, non-UTF-8 raw or decoded bytes, or more than 64 parameters is rejected in O(n) time, where PHP's `parse_str` keeps the last value.
+- **`email_verified`, non-empty ids, and raw Google payloads:** `SocialUser::email_verified` is set only from an explicit provider claim (Google, Okta, and Slack OpenID `email_verified`; Discord `verified`), otherwise `None`; empty user ids are rejected; Google's `user.raw` preserves the original provider JSON without injecting deprecated Socialite 4.0 `id`, `verified_email`, and `link` keys.
 - **ID tokens in `user_from_token` not ported:** PHP's Google and Facebook drivers verify an ID token JWT passed to `userFromToken()`; here the input is always treated as an access token. Use an OpenID Connect library for ID tokens.
 - **Discord `allow_gif_avatars = false` respected:** unlike PHP's `ConfigTrait::getConfig()` (`empty(false)` fallback), setting `allow_gif_avatars = false` disables `.gif` avatar URLs as configured.
 
@@ -152,7 +164,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-socialite-providers
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-31 tests · 49 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
+32 tests · 50 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

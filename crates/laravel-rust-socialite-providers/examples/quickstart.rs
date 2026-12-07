@@ -5,8 +5,30 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use laravel_rust_socialite_providers::{
-    BoxFuture, DriverConfig, Error, HttpRequest, HttpResponse, HttpTransport, SocialiteManager,
+    BoxFuture, DriverConfig, Error, HttpRequest, HttpResponse, HttpTransport, OAuth2Provider, SocialUser,
+    SocialiteManager,
 };
+
+/// Atomically consume the one-time `state` and PKCE verifier from the server-side session before
+/// verifying the callback. Calling this handler a second time with the same session and callback
+/// parameters fails with [`Error::StateMismatch`].
+async fn handle_callback(
+    google: &OAuth2Provider,
+    session: &mut HashMap<&'static str, String>,
+    callback_code: &str,
+    callback_state: Option<&str>,
+) -> Result<SocialUser, Error> {
+    let expected_state = session.remove("oauth_state");
+    let verifier = session.remove("oauth_verifier");
+    google
+        .exchange_code(
+            callback_code,
+            callback_state,
+            expected_state.as_deref(),
+            verifier.as_deref(),
+        )
+        .await
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {
@@ -23,10 +45,10 @@ async fn main() -> Result<(), Error> {
     );
     let google = manager.oauth2("google")?;
 
-    // 1. Redirect route: keep `state` and the PKCE verifier in the server-side session, then send
-    //    the browser to `auth.url`.
+    // 1. Redirect route: keep `state` and the PKCE verifier in an atomic server-side session
+    //    store, then send the browser to `auth.url`.
     let auth = google.authorization_request()?;
-    let mut session: HashMap<&str, String> = HashMap::new();
+    let mut session: HashMap<&'static str, String> = HashMap::new();
     if let Some(state) = &auth.state {
         session.insert("oauth_state", state.expose().to_owned());
     }
@@ -39,27 +61,16 @@ async fn main() -> Result<(), Error> {
     let callback_code = "code-from-google";
     let callback_state = auth.state.as_ref().map(|s| s.expose().to_owned());
 
-    // Take (remove) the stored values first, so they are used at most once, whatever happens next.
-    let expected_state = session.remove("oauth_state");
-    let verifier = session.remove("oauth_verifier");
-    let user = google
-        .exchange_code(
-            callback_code,
-            callback_state.as_deref(),
-            expected_state.as_deref(),
-            verifier.as_deref(),
-        )
-        .await?;
+    let user = handle_callback(&google, &mut session, callback_code, callback_state.as_deref()).await?;
 
     // Never log `user.token()`; `SocialUser`'s Debug output redacts it. Link accounts by email
     // only when the provider asserted it is verified.
     println!("Signed in Google user {} ({:?})", user.id, user.name);
     println!("Email {:?}, verified: {:?}", user.email, user.email_verified);
 
-    // A forged or replayed callback fails: the stored state is gone, or does not match.
-    let replay = google
-        .exchange_code(callback_code, Some("forged-state"), None, None)
-        .await;
+    // Replaying the exact same callback against the same session fails because the first call
+    // consumed the stored state and PKCE verifier.
+    let replay = handle_callback(&google, &mut session, callback_code, callback_state.as_deref()).await;
     assert!(matches!(replay, Err(Error::StateMismatch)));
     println!("Replayed callback rejected: {}", replay.is_err());
     Ok(())

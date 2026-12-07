@@ -65,6 +65,12 @@ pub(crate) fn validate_base_url(raw: &str, field: &str, allow_http: bool) -> Res
             message: "URL must not contain backslashes".to_owned(),
         });
     }
+    if trimmed.contains('\\') {
+        return Err(Error::InvalidUrl {
+            field: field.to_owned(),
+            message: "URL must not contain backslashes".to_owned(),
+        });
+    }
 
     let lower = trimmed.to_ascii_lowercase();
     for forbidden in ["%2e", "%2f", "%5c", "%00"] {
@@ -110,10 +116,15 @@ pub(crate) fn validate_base_url(raw: &str, field: &str, allow_http: bool) -> Res
         });
     }
 
-    // Check raw path segments before url normalization as well as parsed segments.
-    if let Some(after_scheme) = trimmed.split("://").nth(1)
-        && let Some(path_part) = after_scheme.find('/').map(|i| &after_scheme[i..])
-    {
+    let Some((_, after_scheme)) = trimmed.split_once("://") else {
+        return Err(Error::InvalidUrl {
+            field: field.to_owned(),
+            message: "URL must include an explicit `://` scheme delimiter".to_owned(),
+        });
+    };
+
+    // Check the complete raw path before URL normalization (handles extra `://` inside paths).
+    if let Some(path_part) = after_scheme.find('/').map(|i| &after_scheme[i..]) {
         for seg in path_part.split('/') {
             if seg == "." || seg == ".." {
                 return Err(Error::InvalidUrl {
@@ -140,6 +151,12 @@ pub(crate) fn validate_request_url(raw: &str, field: &str, allow_http: bool) -> 
         return Err(Error::InvalidUrl {
             field: field.to_owned(),
             message: "URL must not be empty".to_owned(),
+        });
+    }
+    if trimmed.contains('\\') {
+        return Err(Error::InvalidUrl {
+            field: field.to_owned(),
+            message: "URL must not contain backslashes".to_owned(),
         });
     }
     let parsed = Url::parse(trimmed).map_err(|err| Error::InvalidUrl {
@@ -259,33 +276,6 @@ pub(crate) fn validate_extension<'a>(ext: &'a str, field: &str) -> Result<&'a st
         });
     }
     Ok(ext)
-}
-
-/// Turn an untrusted error body into a bounded, log-safe excerpt.
-///
-/// 1. Every occurrence of each non-empty `secrets` value (client secret, authorization code, PKCE
-///    verifier, tokens), raw and URL-encoded, becomes `[REDACTED]`, so a provider that echoes
-///    request parameters cannot leak them into error strings. This runs on the whole body before
-///    truncation, so a secret split by the excerpt boundary is still removed.
-/// 2. Control and invisible formatting characters become spaces.
-/// 3. The result is truncated to [`MAX_ERROR_EXCERPT_BYTES`] UTF-8 bytes.
-pub(crate) fn sanitize_error_body_redacting(raw: &[u8], secrets: &[&str]) -> String {
-    let mut text = String::from_utf8_lossy(raw).into_owned();
-    for secret in secrets {
-        if !secret.is_empty() && text.contains(secret) {
-            text = text.replace(secret, "[REDACTED]");
-        }
-        // Providers may echo form-encoded request bodies; redact the encoded forms too.
-        for encoded in [
-            url::form_urlencoded::byte_serialize(secret.as_bytes()).collect::<String>(),
-            crate::oauth1::percent_encode(secret),
-        ] {
-            if !encoded.is_empty() && encoded != *secret && text.contains(&encoded) {
-                text = text.replace(&encoded, "[REDACTED]");
-            }
-        }
-    }
-    sanitize_text(&text, MAX_ERROR_EXCERPT_BYTES)
 }
 
 /// Describe a `serde_json` parse failure without echoing any part of the untrusted input.

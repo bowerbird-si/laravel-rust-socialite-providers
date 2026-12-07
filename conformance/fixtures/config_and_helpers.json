@@ -1,7 +1,7 @@
 {
     "generated_by": {
         "generator": "conformance/php/generate.php",
-        "php": "8.4.27",
+        "php": "8.5.12",
         "packages": {
             "carbonphp/carbon-doctrine-types": "3.2.1",
             "doctrine/inflector": "2.1.1",
@@ -113,6 +113,21 @@
             "id": "approved-scopes-missing",
             "out": {
                 "approved_scopes": []
+            }
+        },
+        {
+            "id": "oauth2-token-fields-custom-params",
+            "out": {
+                "fields": {
+                    "grant_type": "authorization_code",
+                    "client_id": "google-client",
+                    "client_secret": "google-secret",
+                    "code": "auth-code-123",
+                    "redirect_uri": "https://app.example.test/callback",
+                    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+                    "access_type": "offline",
+                    "prompt": "consent"
+                }
             }
         }
     ]

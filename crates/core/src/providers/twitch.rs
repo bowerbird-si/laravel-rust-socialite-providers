@@ -98,12 +98,13 @@ impl TwitchProvider {
             refresh_style: RefreshStyle::FormCredentials,
             user_fetcher: Some(Arc::new(|transport, creds, _scopes, token| {
                 Box::pin(async move {
+                    let token = zeroize::Zeroizing::new(token);
                     let req = HttpRequest::get(USER_URL)
                         .header("Accept", "application/json")
-                        .header("Authorization", format!("Bearer {token}"))
+                        .header("Authorization", format!("Bearer {}", token.as_str()))
                         .header("Client-Id", creds.client_id());
                     let resp = transport.send(req).await?;
-                    resp.ensure_success_redacting(&[&token, creds.client_secret()])?;
+                    resp.ensure_success()?;
                     parse_json_object(&resp.body).map_err(Error::InvalidUserResponse)
                 })
             })),

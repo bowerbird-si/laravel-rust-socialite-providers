@@ -72,6 +72,7 @@ function dispatch(array $case): mixed
         'azure_logout_url' => runAzureLogoutUrl($case),
         'okta_logout_url' => runOktaLogoutUrl($case),
         'parse_approved_scopes' => runParseApprovedScopes($case),
+        'oauth2_token_fields' => runOAuth2TokenFields($case),
         default => throw new InvalidArgumentException("unknown fn {$case['fn']}"),
     };
 }
@@ -255,6 +256,7 @@ function runMapUser(array $case): array
         'name' => $user->getName(),
         'email' => $user->getEmail(),
         'avatar' => $user->getAvatar(),
+        'raw' => $user->getRaw(),
     ];
 }
 
@@ -360,5 +362,35 @@ function runParseApprovedScopes(array $case): array
 
     return [
         'approved_scopes' => array_values($scopes),
+    ];
+}
+
+/** @param array<string, mixed> $case */
+function runOAuth2TokenFields(array $case): array
+{
+    $driver = (string) $case['driver'];
+    $pkceVerifier = isset($case['pkce_verifier']) && is_string($case['pkce_verifier'])
+        ? $case['pkce_verifier']
+        : null;
+    $provider = buildOAuth2Provider(
+        $driver,
+        (string) $case['client_id'],
+        (string) $case['client_secret'],
+        (string) $case['redirect'],
+        is_array($case['config'] ?? null) ? $case['config'] : [],
+        $pkceVerifier,
+    );
+    if ($pkceVerifier !== null) {
+        $provider->enablePKCE();
+    }
+    if (isset($case['parameters']) && is_array($case['parameters'])) {
+        $provider->with($case['parameters']);
+    }
+    $getTokenFields = new ReflectionMethod($provider, 'getTokenFields');
+    /** @var array<string, string> $fields */
+    $fields = $getTokenFields->invoke($provider, (string) $case['code']);
+
+    return [
+        'fields' => $fields,
     ];
 }

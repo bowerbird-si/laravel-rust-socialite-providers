@@ -73,14 +73,15 @@ pub enum Error {
 
     /// The upstream OAuth provider returned a non-2xx HTTP status code.
     ///
-    /// `body` is at most 256 bytes, has control and bidirectional-formatting characters replaced,
-    /// and has the secrets the request carried (client secret, code, verifier, tokens) redacted.
-    #[error("provider returned HTTP status {status}: {body}")]
+    /// Provider-controlled response text is omitted from both `Display` and `Debug` so echoed
+    /// credentials (such as `Authorization: Basic` headers or newly minted tokens) cannot leak
+    /// into logs.
+    #[error("provider returned HTTP status {status} ({category})")]
     HttpStatus {
         /// HTTP status code.
         status: u16,
-        /// Sanitized, truncated response excerpt.
-        body: String,
+        /// Locally defined status category (never provider-controlled text).
+        category: &'static str,
     },
 
     /// The HTTP transport failed to send or receive a request.

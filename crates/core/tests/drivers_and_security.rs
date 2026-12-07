@@ -848,10 +848,11 @@ async fn reqwest_transport_enforces_https_no_redirects_body_cap_and_error_saniti
         .unwrap_or_else(|e| panic!("{e}"));
     let err = resp.ensure_success().unwrap_err();
     match err {
-        Error::HttpStatus { status, body } => {
+        Error::HttpStatus { status, category } => {
             assert_eq!(status, 400);
-            assert!(body.len() <= 256);
-            assert!(!body.chars().any(char::is_control));
+            assert_eq!(category, "bad request");
+            let text = format!("{err} {err:?}");
+            assert!(!text.contains("err"));
         }
         other => panic!("expected HttpStatus, got {other:?}"),
     }

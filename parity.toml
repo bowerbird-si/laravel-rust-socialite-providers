@@ -29,7 +29,7 @@ command = "conformance/generate.sh"
 outputs = ["conformance/fixtures"]
 
 [fixtures]
-count = 49
+count = 50
 source = "self"
 
 [parity]
@@ -65,6 +65,7 @@ tests = [
   "crates/core/tests/conformance.rs::conformance_config_and_helpers",
   "conformance/cases/auth_urls.json#github-extra-scopes-dedup",
   "conformance/cases/config_and_helpers.json#approved-scopes-space-string",
+  "conformance/cases/config_and_helpers.json#oauth2-token-fields-custom-params",
 ]
 
 [[ability]]
@@ -235,7 +236,7 @@ id = "secret-free-errors"
 upstream = "Guzzle RequestException messages (request URL and response body excerpt) and json_decode results"
 status = "diverged"
 core = false
-reason = "Error strings never contain the request URL, JSON input, or the client secret, code, verifier, or tokens a request carried; provider error excerpts are redacted, stripped of control and bidirectional characters, and truncated to 256 bytes."
+reason = "Error strings never contain the request URL, JSON input, or provider-controlled HTTP error bodies: Error::HttpStatus reports only the numeric HTTP status and a locally defined category in both Display and Debug."
 tests = [
   "crates/core/tests/hardening.rs::token_endpoint_errors_never_echo_secrets",
   "crates/core/tests/hardening.rs::userinfo_errors_never_echo_the_access_token",
@@ -247,7 +248,7 @@ id = "oauth1-strict-token-responses"
 upstream = "League\\OAuth1\\Client\\Server\\Server parses token responses with parse_str (last duplicate wins)"
 status = "diverged"
 core = false
-reason = "OAuth 1.0a token responses with a repeated parameter or invalid UTF-8 are rejected, and oauth_callback_confirmed must be exactly true."
+reason = "OAuth 1.0a token responses with a repeated parameter, malformed percent-encoding, non-UTF-8 raw or decoded bytes, or more than 64 parameters are rejected in O(n) time, and oauth_callback_confirmed must be exactly true."
 tests = [
   "crates/core/tests/hardening.rs::oauth1_token_responses_are_strict_and_errors_redacted",
 ]
@@ -278,4 +279,14 @@ core = false
 reason = "Respects explicit allow_gif_avatars = false rather than falling back to true via PHP empty(false)."
 tests = [
   "crates/core/tests/drivers_and_security.rs::azure_okta_gitlab_discord_end_to_end",
+]
+
+[[ability]]
+id = "google-raw-compat-fields"
+upstream = "GoogleProvider::mapUserToObject() adds deprecated Socialite 4.0 id, verified_email, and link keys into getRaw()"
+status = "diverged"
+core = false
+reason = "Preserves the provider's original JSON object in SocialUser::raw without injecting deprecated Socialite 4.0 compatibility fields."
+tests = [
+  "crates/core/tests/conformance.rs::conformance_user_mapping",
 ]
