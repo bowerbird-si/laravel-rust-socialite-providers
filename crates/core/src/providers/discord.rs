@@ -7,7 +7,8 @@ use serde_json::{Map, Value};
 
 use crate::http::HttpTransport;
 use crate::oauth2::{
-    MappedProfile, OAuth2Provider, OAuth2Spec, RefreshStyle, ScopeStyle, json_opt_str, json_string,
+    MappedProfile, OAuth2Provider, OAuth2Spec, RefreshStyle, ScopeStyle, json_opt_bool, json_opt_str,
+    json_string,
 };
 use crate::validation::{validate_extension, validate_path_segment};
 use crate::{DriverConfig, Error, ProviderCredentials};
@@ -173,6 +174,8 @@ pub(crate) fn map_discord_user(
     });
 
     let email = json_opt_str(&raw, "email");
+    // Discord reports whether the account's email is verified in the `verified` field.
+    let email_verified = email.as_ref().and_then(|_| json_opt_bool(&raw, "verified"));
     let avatar = format_discord_avatar(
         &id,
         json_opt_str(&raw, "avatar").as_deref(),
@@ -185,6 +188,7 @@ pub(crate) fn map_discord_user(
         nickname,
         name: username,
         email,
+        email_verified,
         avatar,
         raw,
     })

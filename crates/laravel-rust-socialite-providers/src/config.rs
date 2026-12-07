@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use laravel::config::{Env, Section};
 use laravel_rust_socialite_providers_core::{DriverConfig, Error, HttpTransport, SocialiteManager};
+use zeroize::Zeroizing;
 
 /// Application configuration for social authentication drivers.
 ///
@@ -167,7 +168,8 @@ const ENV_DRIVERS: &[EnvDriverSpec<'static>] = &[
 ];
 
 fn env_non_empty(env: &Env, key: &str) -> Option<String> {
-    let val = env.get::<String>(key)?;
+    // The raw value may be a client secret; wipe this intermediate copy when it goes out of scope.
+    let val = Zeroizing::new(env.get::<String>(key)?);
     let trimmed = val.trim();
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("false") {
         None

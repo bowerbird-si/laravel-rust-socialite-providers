@@ -1,0 +1,38 @@
+[package]
+name = "laravel-rust-socialite-providers-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+laravel-rust-socialite-providers-core = { path = "../crates/core" }
+libfuzzer-sys = "0.4"
+serde_json = "1.0"
+url = "2.5"
+
+[[bin]]
+name = "oauth1"
+path = "fuzz_targets/oauth1.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "provider_payloads"
+path = "fuzz_targets/provider_payloads.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "urls_and_callbacks"
+path = "fuzz_targets/urls_and_callbacks.rs"
+test = false
+doc = false
+bench = false

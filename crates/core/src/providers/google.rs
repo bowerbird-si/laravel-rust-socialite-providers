@@ -6,7 +6,8 @@ use serde_json::{Map, Value};
 
 use crate::http::{HttpRequest, HttpTransport};
 use crate::oauth2::{
-    MappedProfile, OAuth2Provider, OAuth2Spec, RefreshStyle, ScopeStyle, json_opt_str, json_string,
+    MappedProfile, OAuth2Provider, OAuth2Spec, RefreshStyle, ScopeStyle, json_opt_bool, json_opt_str,
+    json_string, parse_json_object,
 };
 use crate::{DriverConfig, Error, ProviderCredentials};
 
@@ -118,15 +119,14 @@ impl GoogleProvider {
             scope_style: ScopeStyle::Standard,
             fixed_auth_params: Vec::new(),
             refresh_style: RefreshStyle::FormPreserveRefreshToken,
-            user_fetcher: Some(Arc::new(|transport, _creds, _scopes, token| {
+            user_fetcher: Some(Arc::new(|transport, creds, _scopes, token| {
                 Box::pin(async move {
                     let req = HttpRequest::get(USER_URL)
                         .header("Accept", "application/json")
                         .header("Authorization", format!("Bearer {token}"));
                     let resp = transport.send(req).await?;
-                    resp.ensure_success()?;
-                    serde_json::from_slice(&resp.body)
-                        .map_err(|err| Error::InvalidUserResponse(err.to_string()))
+                    resp.ensure_success_redacting(&[&token, creds.client_secret()])?;
+                    parse_json_object(&resp.body).map_err(Error::InvalidUserResponse)
                 })
             })),
             user_mapper: Arc::new(map_google_user),
@@ -149,12 +149,13 @@ impl GoogleProvider {
 }
 
 pub(crate) fn map_google_user(raw: Map<String, Value>) -> Result<MappedProfile, Error> {
+    // PHP maps `id` from `sub` only; there is no fallback to another identifier.
     let id = json_string(&raw, "sub")
-        .or_else(|| json_string(&raw, "id"))
         .ok_or_else(|| Error::InvalidUserResponse("Google user missing `sub`".to_owned()))?;
     let nickname = json_opt_str(&raw, "nickname");
     let name = json_opt_str(&raw, "name");
     let email = json_opt_str(&raw, "email");
+    let email_verified = email.as_ref().and_then(|_| json_opt_bool(&raw, "email_verified"));
     let avatar = json_opt_str(&raw, "picture");
 
     Ok(MappedProfile {
@@ -162,6 +163,7 @@ pub(crate) fn map_google_user(raw: Map<String, Value>) -> Result<MappedProfile, 
         nickname,
         name,
         email,
+        email_verified,
         avatar,
         raw,
     })

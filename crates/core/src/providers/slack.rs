@@ -7,7 +7,8 @@ use serde_json::{Map, Value};
 
 use crate::http::HttpTransport;
 use crate::oauth2::{
-    MappedProfile, OAuth2Provider, OAuth2Spec, RefreshStyle, ScopeStyle, json_opt_str, json_string,
+    MappedProfile, OAuth2Provider, OAuth2Spec, RefreshStyle, ScopeStyle, json_opt_bool, json_opt_str,
+    json_string,
 };
 use crate::{DriverConfig, Error, ProviderCredentials};
 
@@ -227,6 +228,7 @@ pub(crate) fn map_slack_user(raw: Map<String, Value>) -> Result<MappedProfile, E
         nickname: None,
         name,
         email,
+        email_verified: None,
         avatar,
         raw,
     })
@@ -237,6 +239,7 @@ pub(crate) fn map_slack_openid_user(raw: Map<String, Value>) -> Result<MappedPro
         .ok_or_else(|| Error::InvalidUserResponse("Slack OIDC user missing `sub`".to_owned()))?;
     let name = json_opt_str(&raw, "name");
     let email = json_opt_str(&raw, "email");
+    let email_verified = email.as_ref().and_then(|_| json_opt_bool(&raw, "email_verified"));
     let avatar = json_opt_str(&raw, "picture");
 
     Ok(MappedProfile {
@@ -244,6 +247,7 @@ pub(crate) fn map_slack_openid_user(raw: Map<String, Value>) -> Result<MappedPro
         nickname: None,
         name,
         email,
+        email_verified,
         avatar,
         raw,
     })

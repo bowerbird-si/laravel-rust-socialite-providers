@@ -140,6 +140,7 @@ pub(crate) fn map_twitter_user(raw: Map<String, Value>) -> Result<MappedProfile,
         nickname,
         name,
         email,
+        email_verified: None,
         avatar,
         raw,
     })

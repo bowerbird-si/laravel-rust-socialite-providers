@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 use crate::http::{HttpRequest, HttpTransport};
 use crate::oauth2::{
     MappedProfile, OAuth2Provider, OAuth2Spec, RefreshStyle, ScopeStyle, json_opt_str, json_string,
+    parse_json_object,
 };
 use crate::{DriverConfig, Error, ProviderCredentials};
 
@@ -23,8 +24,9 @@ pub const USER_EMAILS_URL: &str = "https://api.github.com/user/emails";
 ///
 /// PHP equivalent: `Laravel\Socialite\Two\GithubProvider`.
 ///
-/// When `user:email` is included in the requested scopes and `/user` returns a null/missing
-/// `email`, the driver queries `/user/emails` and selects the primary verified email address.
+/// When `user:email` is included in the requested scopes (the default), the driver always takes
+/// the email from `/user/emails`: the entry that is both primary and verified, or none. This
+/// matches PHP and means an unverified or public-only address is never returned.
 ///
 /// ```
 /// use laravel_rust_socialite_providers_core::ProviderCredentials;
@@ -96,24 +98,20 @@ impl GithubProvider {
             scope_style: ScopeStyle::Standard,
             fixed_auth_params: Vec::new(),
             refresh_style: RefreshStyle::FormCredentials,
-            user_fetcher: Some(Arc::new(|transport, _creds, scopes, token| {
+            user_fetcher: Some(Arc::new(|transport, creds, scopes, token| {
                 Box::pin(async move {
                     let req = github_get(USER_URL, &token);
                     let resp = transport.send(req).await?;
-                    resp.ensure_success()?;
-                    let mut user: Map<String, Value> = serde_json::from_slice(&resp.body)
-                        .map_err(|err| Error::InvalidUserResponse(err.to_string()))?;
+                    resp.ensure_success_redacting(&[&token, creds.client_secret()])?;
+                    let mut user = parse_json_object(&resp.body).map_err(Error::InvalidUserResponse)?;
 
-                    let has_email = user
-                        .get("email")
-                        .and_then(Value::as_str)
-                        .is_some_and(|e| !e.is_empty());
-
-                    if !has_email
-                        && scopes.iter().any(|s| s == "user:email")
-                        && let Some(primary) = fetch_primary_verified_email(&transport, &token).await
-                    {
-                        user.insert("email".to_owned(), Value::String(primary));
+                    // PHP parity (`GithubProvider::getUserByToken`): with `user:email`, the email is
+                    // always replaced by the primary *verified* address from `/user/emails`, or
+                    // null when there is none or the lookup fails. The public `/user` email is
+                    // never used in that case.
+                    if scopes.iter().any(|s| s == "user:email") {
+                        let primary = fetch_primary_verified_email(&transport, &token).await;
+                        user.insert("email".to_owned(), primary.map_or(Value::Null, Value::String));
                     }
 
                     Ok(user)
@@ -141,22 +139,21 @@ fn github_get(url: &str, token: &str) -> HttpRequest {
 
 async fn fetch_primary_verified_email(transport: &Arc<dyn HttpTransport>, token: &str) -> Option<String> {
     let resp = transport.send(github_get(USER_EMAILS_URL, token)).await.ok()?;
-    if resp.ensure_success().is_err() {
+    if !(200..300).contains(&resp.status) {
         return None;
     }
-    let emails: Vec<Value> = serde_json::from_slice(&resp.body).ok()?;
-    for entry in emails {
-        let primary = entry.get("primary").and_then(Value::as_bool).unwrap_or(false);
-        let verified = entry.get("verified").and_then(Value::as_bool).unwrap_or(false);
-        if primary
-            && verified
-            && let Some(email) = entry.get("email").and_then(Value::as_str)
-            && !email.is_empty()
-        {
-            return Some(email.to_owned());
+    let Ok(Value::Array(emails)) = serde_json::from_slice::<Value>(&resp.body) else {
+        return None;
+    };
+    // Only an entry that is both `primary: true` and `verified: true` (JSON booleans) counts.
+    emails.into_iter().find_map(|entry| {
+        let primary = entry.get("primary").and_then(Value::as_bool) == Some(true);
+        let verified = entry.get("verified").and_then(Value::as_bool) == Some(true);
+        match entry.get("email") {
+            Some(Value::String(email)) if primary && verified && !email.is_empty() => Some(email.clone()),
+            _ => None,
         }
-    }
-    None
+    })
 }
 
 pub(crate) fn map_github_user(raw: Map<String, Value>) -> Result<MappedProfile, Error> {
@@ -172,6 +169,10 @@ pub(crate) fn map_github_user(raw: Map<String, Value>) -> Result<MappedProfile, 
         nickname,
         name,
         email,
+        // GitHub payloads carry no per-address flag. With the default `user:email` scope the
+        // driver only returns the primary verified address (above); without it, `email` is the
+        // public profile address. Either way no explicit claim exists, so report `None`.
+        email_verified: None,
         avatar,
         raw,
     })

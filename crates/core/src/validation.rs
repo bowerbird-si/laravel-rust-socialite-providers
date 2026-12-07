@@ -261,16 +261,73 @@ pub(crate) fn validate_extension<'a>(ext: &'a str, field: &str) -> Result<&'a st
     Ok(ext)
 }
 
-/// Strip ASCII control characters and truncate an untrusted error body to `max_bytes` UTF-8 bytes.
-pub(crate) fn sanitize_error_body(raw: &[u8]) -> String {
-    let text = String::from_utf8_lossy(raw);
+/// Turn an untrusted error body into a bounded, log-safe excerpt.
+///
+/// 1. Every occurrence of each non-empty `secrets` value (client secret, authorization code, PKCE
+///    verifier, tokens), raw and URL-encoded, becomes `[REDACTED]`, so a provider that echoes
+///    request parameters cannot leak them into error strings. This runs on the whole body before
+///    truncation, so a secret split by the excerpt boundary is still removed.
+/// 2. Control and invisible formatting characters become spaces.
+/// 3. The result is truncated to [`MAX_ERROR_EXCERPT_BYTES`] UTF-8 bytes.
+pub(crate) fn sanitize_error_body_redacting(raw: &[u8], secrets: &[&str]) -> String {
+    let mut text = String::from_utf8_lossy(raw).into_owned();
+    for secret in secrets {
+        if !secret.is_empty() && text.contains(secret) {
+            text = text.replace(secret, "[REDACTED]");
+        }
+        // Providers may echo form-encoded request bodies; redact the encoded forms too.
+        for encoded in [
+            url::form_urlencoded::byte_serialize(secret.as_bytes()).collect::<String>(),
+            crate::oauth1::percent_encode(secret),
+        ] {
+            if !encoded.is_empty() && encoded != *secret && text.contains(&encoded) {
+                text = text.replace(&encoded, "[REDACTED]");
+            }
+        }
+    }
     sanitize_text(&text, MAX_ERROR_EXCERPT_BYTES)
+}
+
+/// Describe a `serde_json` parse failure without echoing any part of the untrusted input.
+///
+/// `serde_json`'s own messages can quote input (`invalid type: string "..."`), which would copy
+/// provider-controlled or secret-bearing bytes into error strings.
+pub(crate) fn json_error_message(err: &serde_json::Error) -> String {
+    let kind = match err.classify() {
+        serde_json::error::Category::Io => "I/O error",
+        serde_json::error::Category::Syntax => "malformed JSON",
+        serde_json::error::Category::Data => "unexpected JSON shape",
+        serde_json::error::Category::Eof => "truncated JSON",
+    };
+    format!("{kind} at line {}, column {}", err.line(), err.column())
+}
+
+/// Return `true` for RFC 7636 Section 4.1 `code_verifier` values: 43 to 128 characters from
+/// `[A-Za-z0-9-._~]`.
+pub(crate) fn is_valid_pkce_verifier(verifier: &str) -> bool {
+    (43..=128).contains(&verifier.len())
+        && verifier
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~'))
+}
+
+/// Characters that are not ASCII/Unicode control characters but can still reorder or hide text in
+/// logs and terminals (zero-width and bidirectional formatting characters).
+const fn is_invisible_format_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}'
+    )
 }
 
 pub(crate) fn sanitize_text(text: &str, max_bytes: usize) -> String {
     let mut out = String::with_capacity(text.len().min(max_bytes));
     for ch in text.chars() {
-        let mapped = if ch.is_control() { ' ' } else { ch };
+        let mapped = if ch.is_control() || is_invisible_format_char(ch) {
+            ' '
+        } else {
+            ch
+        };
         if out.len() + mapped.len_utf8() > max_bytes {
             break;
         }

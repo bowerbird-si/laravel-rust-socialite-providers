@@ -7,10 +7,11 @@ use std::sync::Arc;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Map, Value};
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::http::{BoxFuture, HttpRequest, HttpTransport, default_transport, encode_form_body};
 use crate::secret::{constant_time_eq, pkce_s256_challenge, random_urlsafe_token};
-use crate::validation::check_not_reserved_param;
+use crate::validation::{check_not_reserved_param, is_valid_pkce_verifier, json_error_message};
 use crate::{Error, OAuth2Authorization, OAuth2Token, ProviderCredentials, SecretString, SocialUser};
 
 /// Normalized profile fields extracted from a provider's raw userinfo JSON object.
@@ -24,6 +25,9 @@ pub struct MappedProfile {
     pub name: Option<String>,
     /// Optional email address.
     pub email: Option<String>,
+    /// Explicit provider verification signal for `email` (see [`SocialUser::email_verified`]).
+    /// `None` when the provider gives no signal.
+    pub email_verified: Option<bool>,
     /// Optional avatar URL.
     pub avatar: Option<String>,
     /// Normalized raw object (usually the provider's JSON object, or `data[0]` for Twitch).
@@ -411,33 +415,37 @@ impl OAuth2Provider {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::ReservedParameter`] if a custom parameter collides with protocol fields.
+    /// Returns [`Error::ReservedParameter`] if a custom parameter collides with protocol fields,
+    /// or [`Error::InvalidPkceVerifier`] if `pkce_verifier` is not an RFC 7636 `code_verifier`
+    /// (43 to 128 characters from `[A-Za-z0-9-._~]`).
     pub fn authorization_url_with_state(
         &self,
         state: Option<&str>,
         pkce_verifier: Option<&str>,
     ) -> Result<String, Error> {
+        if self.use_pkce
+            && let Some(verifier) = pkce_verifier
+            && !is_valid_pkce_verifier(verifier)
+        {
+            return Err(Error::InvalidPkceVerifier);
+        }
         self.build_auth_url(state, pkce_verifier)
     }
 
     fn build_auth_url(&self, state: Option<&str>, pkce_verifier: Option<&str>) -> Result<String, Error> {
-        let formatted_scopes = self.scopes.join(&self.spec.scope_separator);
-        let mut fields: Vec<(String, String)> = Vec::new();
-
-        fields.push(("client_id".to_owned(), self.credentials.client_id().to_owned()));
-        fields.push((
-            "redirect_uri".to_owned(),
-            self.credentials.redirect_uri().to_owned(),
-        ));
-        match self.spec.scope_style {
-            ScopeStyle::Standard => {
-                fields.push(("scope".to_owned(), formatted_scopes));
-            }
-            ScopeStyle::SlackUserScope => {
-                fields.push(("scope".to_owned(), String::new()));
-            }
-        }
-        fields.push(("response_type".to_owned(), "code".to_owned()));
+        // Mirrors PHP's `AbstractProvider::getCodeFields()`: protocol fields first, then
+        // `array_merge($fields, $this->parameters)` (custom parameters replace a non-reserved
+        // field in place or are appended), then provider-specific overrides (Slack `user_scope`,
+        // Facebook `display`/`auth_type`, Discord `prompt`). Every key appears once.
+        let mut fields: Vec<(String, String)> = vec![
+            ("client_id".to_owned(), self.credentials.client_id().to_owned()),
+            (
+                "redirect_uri".to_owned(),
+                self.credentials.redirect_uri().to_owned(),
+            ),
+            ("scope".to_owned(), self.scopes.join(&self.spec.scope_separator)),
+            ("response_type".to_owned(), "code".to_owned()),
+        ];
 
         if !self.stateless
             && let Some(st) = state
@@ -452,22 +460,23 @@ impl OAuth2Provider {
             fields.push(("code_challenge_method".to_owned(), "S256".to_owned()));
         }
 
+        for (k, v) in &self.parameters {
+            check_not_reserved_param(k)?;
+            set_field(&mut fields, k, v.clone());
+        }
+
         if matches!(self.spec.scope_style, ScopeStyle::SlackUserScope) {
-            fields.push((
-                "user_scope".to_owned(),
+            set_field(&mut fields, "scope", String::new());
+            set_field(
+                &mut fields,
+                "user_scope",
                 self.scopes.join(&self.spec.scope_separator),
-            ));
+            );
         }
 
         for (k, v) in &self.spec.fixed_auth_params {
-            if !self.parameters.contains_key(k) {
-                fields.push((k.clone(), v.clone()));
-            }
-        }
-
-        for (k, v) in &self.parameters {
             check_not_reserved_param(k)?;
-            fields.push((k.clone(), v.clone()));
+            set_field(&mut fields, k, v.clone());
         }
 
         let query = encode_form_body(&fields);
@@ -485,13 +494,19 @@ impl OAuth2Provider {
     /// Verifies `state` in constant time unless `.stateless()` was opted into, and sends
     /// `code_verifier` when PKCE is enabled.
     ///
+    /// `expected_state` and `pkce_verifier` are one-time values: **remove them from the session
+    /// before calling this method**, whatever the outcome, so a callback URL can never be replayed
+    /// against the same stored values.
+    ///
     /// PHP equivalent: `AbstractProvider::user()`.
     ///
     /// # Errors
     ///
     /// Returns:
-    /// - [`Error::StateMismatch`] when CSRF `state` is missing or does not match `expected_state`.
+    /// - [`Error::StateMismatch`] when CSRF `state` is missing, empty, or does not match
+    ///   `expected_state`.
     /// - [`Error::MissingPkceVerifier`] when PKCE is enabled and `pkce_verifier` is `None` or empty.
+    /// - [`Error::InvalidPkceVerifier`] when `pkce_verifier` is not an RFC 7636 `code_verifier`.
     /// - [`Error::InvalidTokenResponse`] / [`Error::InvalidUserResponse`] / [`Error::HttpStatus`] /
     ///   [`Error::Transport`] / [`Error::ResponseTooLarge`] on provider failures.
     pub async fn exchange_code(
@@ -517,40 +532,39 @@ impl OAuth2Provider {
 
         let verifier = if self.use_pkce {
             match pkce_verifier {
-                Some(v) if !v.is_empty() => Some(v),
+                Some(v) if !v.is_empty() => {
+                    if !is_valid_pkce_verifier(v) {
+                        return Err(Error::InvalidPkceVerifier);
+                    }
+                    Some(v)
+                }
                 _ => return Err(Error::MissingPkceVerifier),
             }
         } else {
             None
         };
 
-        let token_body = self.request_access_token(code, verifier).await?;
-        let access_token = token_body
-            .get("access_token")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| Error::InvalidTokenResponse("token response missing `access_token`".to_owned()))?
-            .to_owned();
-
-        let refresh_token = token_body
-            .get("refresh_token")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(SecretString::new);
+        let mut token_body = self.request_access_token(code, verifier).await?;
+        let access_token = take_secret_field(&mut token_body, "access_token");
+        let refresh_token = take_secret_field(&mut token_body, "refresh_token");
+        scrub_token_body(&mut token_body);
+        let access_token = access_token
+            .ok_or_else(|| Error::InvalidTokenResponse("token response missing `access_token`".to_owned()))?;
 
         let expires_in = parse_expires_in(&token_body);
         let approved_scopes = parse_approved_scopes(&token_body, &self.spec.scope_separator);
 
-        let raw_user = self.fetch_raw_user(&access_token).await?;
-        let profile = (self.spec.user_mapper)(raw_user)?;
+        let raw_user = self.fetch_raw_user(access_token.expose()).await?;
+        let profile = map_checked(&self.spec.user_mapper, raw_user)?;
 
         Ok(SocialUser {
             id: profile.id,
             nickname: profile.nickname,
             name: profile.name,
             email: profile.email,
+            email_verified: profile.email_verified,
             avatar: profile.avatar,
-            token: SecretString::new(access_token),
+            token: access_token,
             token_secret: None,
             refresh_token,
             expires_in,
@@ -573,12 +587,13 @@ impl OAuth2Provider {
             ));
         }
         let raw_user = self.fetch_raw_user(token).await?;
-        let profile = (self.spec.user_mapper)(raw_user)?;
+        let profile = map_checked(&self.spec.user_mapper, raw_user)?;
         Ok(SocialUser {
             id: profile.id,
             nickname: profile.nickname,
             name: profile.name,
             email: profile.email,
+            email_verified: profile.email_verified,
             avatar: profile.avatar,
             token: SecretString::new(token),
             token_secret: None,
@@ -618,43 +633,37 @@ impl OAuth2Provider {
                 ));
             }
             RefreshStyle::BasicAuthWithScopes => {
-                let creds = format!(
+                let creds = Zeroizing::new(format!(
                     "{}:{}",
                     self.credentials.client_id(),
                     self.credentials.client_secret()
-                );
-                let basic = STANDARD.encode(creds.as_bytes());
+                ));
+                let basic = Zeroizing::new(STANDARD.encode(creds.as_bytes()));
                 req = req
-                    .header("Authorization", format!("Basic {basic}"))
+                    .header("Authorization", format!("Basic {}", basic.as_str()))
                     .header("Cache-Control", "no-cache");
                 form.push(("scope".to_owned(), self.scopes.join(&self.spec.scope_separator)));
             }
         }
 
-        let resp = self.transport.send(req.form(form)).await?;
-        resp.ensure_success()?;
-        let body: Map<String, Value> =
-            serde_json::from_slice(&resp.body).map_err(|err| Error::InvalidTokenResponse(err.to_string()))?;
+        let mut resp = self.transport.send(req.form(form)).await?;
+        resp.ensure_success_redacting(&[self.credentials.client_secret(), refresh_token])?;
+        let parsed = parse_json_object(&resp.body).map_err(Error::InvalidTokenResponse);
+        resp.body.zeroize();
+        let mut body = parsed?;
 
-        let access_token = body
-            .get("access_token")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| Error::InvalidTokenResponse("refresh response missing `access_token`".to_owned()))?
-            .to_owned();
-
-        let new_refresh = body
-            .get("refresh_token")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(SecretString::new)
-            .or_else(|| {
-                matches!(self.spec.refresh_style, RefreshStyle::FormPreserveRefreshToken)
-                    .then(|| SecretString::new(refresh_token))
-            });
+        let access_token = take_secret_field(&mut body, "access_token");
+        let new_refresh = take_secret_field(&mut body, "refresh_token").or_else(|| {
+            matches!(self.spec.refresh_style, RefreshStyle::FormPreserveRefreshToken)
+                .then(|| SecretString::new(refresh_token))
+        });
+        scrub_token_body(&mut body);
+        let access_token = access_token.ok_or_else(|| {
+            Error::InvalidTokenResponse("refresh response missing `access_token`".to_owned())
+        })?;
 
         Ok(OAuth2Token {
-            access_token: SecretString::new(access_token),
+            access_token,
             refresh_token: new_refresh,
             expires_in: parse_expires_in(&body),
             approved_scopes: parse_approved_scopes(&body, &self.spec.scope_separator),
@@ -670,7 +679,7 @@ impl OAuth2Provider {
     /// Returns [`Error::InvalidUserResponse`] if required fields (such as `id` or Twitch's
     /// `data[0]`) are missing.
     pub fn map_raw_user(&self, raw: Map<String, Value>) -> Result<MappedProfile, Error> {
-        (self.spec.user_mapper)(raw)
+        map_checked(&self.spec.user_mapper, raw)
     }
 
     async fn request_access_token(
@@ -700,22 +709,27 @@ impl OAuth2Provider {
             .header("Accept", "application/json")
             .form(fields);
 
-        let resp = self.transport.send(req).await?;
-        resp.ensure_success()?;
+        let mut resp = self.transport.send(req).await?;
+        let mut secrets = vec![self.credentials.client_secret(), code];
+        if let Some(verifier) = pkce_verifier {
+            secrets.push(verifier);
+        }
+        resp.ensure_success_redacting(&secrets)?;
 
-        let body: Map<String, Value> =
-            serde_json::from_slice(&resp.body).map_err(|err| Error::InvalidTokenResponse(err.to_string()))?;
+        let parsed = parse_json_object(&resp.body).map_err(Error::InvalidTokenResponse);
+        resp.body.zeroize();
+        let mut body = parsed?;
 
         if matches!(self.spec.scope_style, ScopeStyle::SlackUserScope) {
-            return body
-                .get("authed_user")
-                .and_then(Value::as_object)
-                .cloned()
-                .ok_or_else(|| {
-                    Error::InvalidTokenResponse(
-                        "Slack token response missing `authed_user` object".to_owned(),
-                    )
-                });
+            let authed_user = match body.remove("authed_user") {
+                Some(Value::Object(user)) => Ok(user),
+                _ => Err(Error::InvalidTokenResponse(
+                    "Slack token response missing `authed_user` object".to_owned(),
+                )),
+            };
+            // The bot-level `access_token` sits beside `authed_user`; wipe it too.
+            scrub_token_body(&mut body);
+            return authed_user;
         }
 
         Ok(body)
@@ -736,8 +750,82 @@ impl OAuth2Provider {
             .header("Accept", "application/json")
             .header("Authorization", format!("Bearer {access_token}"));
         let resp = self.transport.send(req).await?;
-        resp.ensure_success()?;
-        serde_json::from_slice(&resp.body).map_err(|err| Error::InvalidUserResponse(err.to_string()))
+        resp.ensure_success_redacting(&[access_token, self.credentials.client_secret()])?;
+        parse_json_object(&resp.body).map_err(Error::InvalidUserResponse)
+    }
+}
+
+/// Run a [`UserMapper`] and reject an empty or whitespace-only `id`.
+///
+/// Applications key accounts on `(driver, id)`; an empty identifier would make every such
+/// response map to the same account.
+pub(crate) fn map_checked(mapper: &UserMapper, raw: Map<String, Value>) -> Result<MappedProfile, Error> {
+    let profile = mapper(raw)?;
+    if profile.id.trim().is_empty() {
+        return Err(Error::InvalidUserResponse(
+            "user response has an empty identifier".to_owned(),
+        ));
+    }
+    Ok(profile)
+}
+
+/// Insert or replace `key` in an ordered field list (PHP `array_merge` semantics for string keys).
+fn set_field(fields: &mut Vec<(String, String)>, key: &str, value: String) {
+    if let Some(slot) = fields.iter_mut().find(|(k, _)| k == key) {
+        slot.1 = value;
+    } else {
+        fields.push((key.to_owned(), value));
+    }
+}
+
+/// Parse a JSON object from an untrusted provider body.
+///
+/// The error string never quotes the input (see [`json_error_message`]), so tokens in a
+/// malformed body cannot leak into errors or logs.
+///
+/// # Errors
+///
+/// Returns a sanitized description of the parse failure, or of a non-object top-level value.
+pub(crate) fn parse_json_object(body: &[u8]) -> Result<Map<String, Value>, String> {
+    match serde_json::from_slice::<Value>(body) {
+        Ok(Value::Object(map)) => Ok(map),
+        Ok(_) => Err("expected a JSON object".to_owned()),
+        Err(err) => Err(json_error_message(&err)),
+    }
+}
+
+/// Remove a non-empty string field from a token response and wrap it as a [`SecretString`].
+///
+/// The removed `String` moves into the `SecretString`, so it is zeroized when dropped.
+fn take_secret_field(body: &mut Map<String, Value>, key: &str) -> Option<SecretString> {
+    match body.remove(key) {
+        Some(Value::String(value)) if !value.is_empty() => Some(SecretString::new(value)),
+        Some(Value::String(mut value)) => {
+            value.zeroize();
+            None
+        }
+        _ => None,
+    }
+}
+
+/// Zeroize credential-bearing string fields left in a parsed token response (best effort).
+fn scrub_token_body(body: &mut Map<String, Value>) {
+    for key in ["access_token", "refresh_token", "id_token"] {
+        if let Some(Value::String(value)) = body.get_mut(key) {
+            value.zeroize();
+        }
+        body.remove(key);
+    }
+}
+
+/// Parse an optional boolean verification claim (`true`/`false`, or the strings `"true"`/`"false"`
+/// that some providers emit).
+pub(crate) fn json_opt_bool(map: &Map<String, Value>, key: &str) -> Option<bool> {
+    match map.get(key)? {
+        Value::Bool(b) => Some(*b),
+        Value::String(s) if s == "true" => Some(true),
+        Value::String(s) if s == "false" => Some(false),
+        _ => None,
     }
 }
 
@@ -813,6 +901,7 @@ fn default_oidc_user_mapper(raw: Map<String, Value>) -> Result<MappedProfile, Er
         .or_else(|| json_opt_str(&raw, "username"));
     let name = json_opt_str(&raw, "name");
     let email = json_opt_str(&raw, "email");
+    let email_verified = email.as_ref().and_then(|_| json_opt_bool(&raw, "email_verified"));
     let avatar = json_opt_str(&raw, "picture")
         .or_else(|| json_opt_str(&raw, "avatar_url"))
         .or_else(|| json_opt_str(&raw, "avatar"));
@@ -822,6 +911,7 @@ fn default_oidc_user_mapper(raw: Map<String, Value>) -> Result<MappedProfile, Er
         nickname,
         name,
         email,
+        email_verified,
         avatar,
         raw,
     })

@@ -143,6 +143,10 @@ async fn google_end_to_end_with_pkce_and_refresh_preserve() {
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(user.id, "110169484474386276334");
     assert_eq!(user.email.as_deref(), Some("ada@example.test"));
+    assert_eq!(
+        user.email_verified, None,
+        "no email_verified claim in the payload"
+    );
     assert_eq!(user.token(), "google-access-tok");
     assert_eq!(user.refresh_token(), Some("google-refresh-1"));
     assert_eq!(user.approved_scopes, vec!["openid", "profile", "email"]);
@@ -212,6 +216,7 @@ async fn github_falls_back_to_primary_verified_email_when_user_email_is_null() {
     assert_eq!(user.id, "583231");
     assert_eq!(user.nickname.as_deref(), Some("octocat"));
     assert_eq!(user.email.as_deref(), Some("primary.verified@example.test"));
+    assert_eq!(user.email_verified, None);
 
     let reqs = mock.recorded();
     assert_eq!(reqs.len(), 3);
@@ -411,7 +416,7 @@ async fn azure_okta_gitlab_discord_end_to_end() {
     mock.push_json(200, json!({"access_token": "az-tok", "scope": "User.Read"}));
     mock.push_json(
         200,
-        json!({"id": "az-1", "displayName": "Adele", "userPrincipalName": null, "mail": "adele@contoso.com"}),
+        json!({"id": "az-1", "displayName": "Adele", "userPrincipalName": "adele@contoso.test", "mail": "adele.mail@contoso.test"}),
     );
     let azure = AzureProvider::new(creds("azure"))
         .tenant("contoso.onmicrosoft.com")
@@ -428,14 +433,20 @@ async fn azure_okta_gitlab_discord_end_to_end() {
         )
         .await
         .unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(user.email.as_deref(), Some("adele@contoso.com"));
+    // PHP parity: `email` is the UPN; `mail` stays in `raw`. Tenant-controlled, so never verified.
+    assert_eq!(user.email.as_deref(), Some("adele@contoso.test"));
+    assert_eq!(user.email_verified, None);
+    assert_eq!(
+        user.raw.get("mail").and_then(serde_json::Value::as_str),
+        Some("adele.mail@contoso.test")
+    );
 
     // Okta (including Basic Auth refresh)
     let mock = MockTransport::new();
     mock.push_json(200, json!({"access_token": "ok-tok", "refresh_token": "ok-ref"}));
     mock.push_json(
         200,
-        json!({"sub": "00u123", "name": "Okta User", "email": "u@okta.test"}),
+        json!({"sub": "00u123", "name": "Okta User", "email": "u@okta.test", "email_verified": true}),
     );
     mock.push_json(
         200,
@@ -457,6 +468,7 @@ async fn azure_okta_gitlab_discord_end_to_end() {
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(user.id, "00u123");
+    assert_eq!(user.email_verified, Some(true));
     let refreshed = okta
         .refresh_token("ok-ref")
         .await
@@ -584,21 +596,21 @@ async fn twitter_oauth1_full_three_legged_flow_and_security_checks() {
 
     // Mismatched oauth_token must be rejected with StateMismatch.
     let bad_state = twitter
-        .user_from_callback("wrong-token", "verifier-1", &auth.request_token)
+        .user_from_callback("wrong-token", "verifier-1", auth.request_token.clone())
         .await
         .unwrap_err();
     assert!(matches!(bad_state, Error::StateMismatch));
 
     // Missing verifier must be rejected with MissingOAuth1Verifier.
     let missing_ver = twitter
-        .user_from_callback("req-tok-1", "   ", &auth.request_token)
+        .user_from_callback("req-tok-1", "   ", auth.request_token.clone())
         .await
         .unwrap_err();
     assert!(matches!(missing_ver, Error::MissingOAuth1Verifier));
 
     // Valid callback succeeds.
     let user = twitter
-        .user_from_callback("req-tok-1", "verifier-1", &auth.request_token)
+        .user_from_callback("req-tok-1", "verifier-1", auth.request_token)
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(user.id, "6253282");
@@ -805,7 +817,7 @@ async fn reqwest_transport_enforces_https_no_redirects_body_cap_and_error_saniti
     });
 
     let transport = ReqwestTransport::builder()
-        .allow_http(true)
+        .allow_insecure_http_for_testing(true)
         .max_response_bytes(64)
         .build()
         .unwrap_or_else(|e| panic!("{e}"));
@@ -826,7 +838,7 @@ async fn reqwest_transport_enforces_https_no_redirects_body_cap_and_error_saniti
 
     // 3. Control characters stripped and excerpt truncated to <= 256 bytes.
     let big_cap = ReqwestTransport::builder()
-        .allow_http(true)
+        .allow_insecure_http_for_testing(true)
         .max_response_bytes(4096)
         .build()
         .unwrap_or_else(|e| panic!("{e}"));

@@ -86,7 +86,9 @@ fn main() -> Result<(), Error> {
     let auth = google.authorization_request()?;
     println!("Redirect user to: {}", auth.url);
     // Store auth.state and auth.pkce_verifier in the session before redirecting.
-    // On callback, call google.exchange_code(code, callback_state, stored_state, stored_verifier).await.
+    // On callback, remove both from the session, then call
+    // google.exchange_code(code, callback_state, stored_state, stored_verifier).await.
+    // The quick start example runs the whole flow.
     Ok(())
 }
 ```
@@ -122,7 +124,7 @@ Every fallible operation returns `laravel_rust_socialite_providers::Error`:
 - `Error::UnknownDriver` / `Error::DriverNotConfigured`: driver name is unregistered or missing credentials.
 - `Error::InvalidConfig` / `Error::InvalidUrl`: malformed credentials, non-HTTPS custom base URL, or unsafe tenant/segment.
 - `Error::ReservedParameter`: caller tried to pass a protocol parameter such as `state` or `redirect_uri` through `with_params`.
-- `Error::StateMismatch` / `Error::MissingPkceVerifier` / `Error::MissingOAuth1Verifier` / `Error::CallbackNotConfirmed`: callback validation failed; abort the login and prompt the user to retry.
+- `Error::StateMismatch` / `Error::MissingPkceVerifier` / `Error::InvalidPkceVerifier` / `Error::MissingOAuth1Verifier` / `Error::CallbackNotConfirmed`: callback validation failed; abort the login and prompt the user to retry.
 - `Error::HttpStatus` / `Error::Transport` / `Error::ResponseTooLarge` / `Error::InvalidTokenResponse` / `Error::InvalidUserResponse`: upstream provider failure.
 
 ## Next

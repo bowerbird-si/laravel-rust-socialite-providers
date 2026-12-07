@@ -90,6 +90,7 @@ tests = [
   "conformance/cases/user_mapping.json#github-standard",
   "crates/core/tests/drivers_and_security.rs::github_falls_back_to_primary_verified_email_when_user_email_is_null",
   "crates/core/tests/drivers_and_security.rs::github_emails_fallback_failure_does_not_fail_login",
+  "crates/core/tests/hardening.rs::email_verified_reflects_only_explicit_provider_claims",
 ]
 
 [[ability]]
@@ -199,10 +200,11 @@ id = "explicit-state-and-pkce-defaults"
 upstream = "Session-coupled redirect()/user() state and opt-in PKCE"
 status = "diverged"
 core = false
-reason = "Returns explicit OAuth2Authorization/OAuth1Authorization hand-off structs with CSPRNG state and default PKCE S256 on supporting drivers instead of mutating hidden session state."
+reason = "Returns explicit OAuth2Authorization/OAuth1Authorization hand-off values with CSPRNG state and default PKCE S256 on supporting drivers instead of mutating hidden session state. Caller-supplied PKCE verifiers must match RFC 7636 (43 to 128 unreserved characters), and user_from_callback consumes the stored OAuth 1.0a request token by value."
 tests = [
   "crates/core/tests/drivers_and_security.rs::google_end_to_end_with_pkce_and_refresh_preserve",
   "crates/core/tests/drivers_and_security.rs::security_state_pkce_reserved_params_and_url_validation",
+  "crates/core/tests/hardening.rs::pkce_verifier_must_be_rfc7636",
 ]
 
 [[ability]]
@@ -210,9 +212,10 @@ id = "reserved-oauth-parameters"
 upstream = "AbstractProvider::with() merges arbitrary parameters over protocol fields"
 status = "diverged"
 core = false
-reason = "Rejects reserved OAuth protocol keys (client_id, client_secret, redirect_uri, response_type, state, code_challenge, code_challenge_method, code, code_verifier, grant_type) to prevent parameter downgrade."
+reason = "Rejects reserved OAuth protocol keys (client_id, client_secret, redirect_uri, response_type, state, code_challenge, code_challenge_method, code, code_verifier, grant_type) to prevent parameter downgrade. Other keys keep PHP's array_merge behaviour: a custom scope replaces the generated one."
 tests = [
   "crates/core/tests/drivers_and_security.rs::security_state_pkce_reserved_params_and_url_validation",
+  "crates/core/tests/hardening.rs::custom_parameters_replace_protocol_fields_instead_of_duplicating",
 ]
 
 [[ability]]
@@ -220,11 +223,52 @@ id = "strict-url-and-transport-hardening"
 upstream = "Unvalidated custom base URLs/tenants and Guzzle default redirect-following without body cap"
 status = "diverged"
 core = false
-reason = "Validates Okta base_url, GitLab instance_uri, Azure tenant/graph_url, and Discord avatar segments; default ReqwestTransport enforces HTTPS, disables redirects, caps responses at 1 MiB, and sanitizes error excerpts."
+reason = "Validates Okta base_url, GitLab instance_uri, Azure tenant/graph_url, Facebook graph_version, and Discord avatar segments; the default ReqwestTransport enforces HTTPS on every request, disables redirects, sets timeouts, and caps responses at 1 MiB."
 tests = [
   "crates/core/tests/drivers_and_security.rs::security_state_pkce_reserved_params_and_url_validation",
   "crates/core/tests/drivers_and_security.rs::reqwest_transport_enforces_https_no_redirects_body_cap_and_error_sanitization",
+  "crates/core/tests/hardening.rs::transport_errors_omit_the_request_url",
 ]
+
+[[ability]]
+id = "secret-free-errors"
+upstream = "Guzzle RequestException messages (request URL and response body excerpt) and json_decode results"
+status = "diverged"
+core = false
+reason = "Error strings never contain the request URL, JSON input, or the client secret, code, verifier, or tokens a request carried; provider error excerpts are redacted, stripped of control and bidirectional characters, and truncated to 256 bytes."
+tests = [
+  "crates/core/tests/hardening.rs::token_endpoint_errors_never_echo_secrets",
+  "crates/core/tests/hardening.rs::userinfo_errors_never_echo_the_access_token",
+  "crates/core/tests/hardening.rs::debug_output_redacts_every_secret",
+]
+
+[[ability]]
+id = "oauth1-strict-token-responses"
+upstream = "League\\OAuth1\\Client\\Server\\Server parses token responses with parse_str (last duplicate wins)"
+status = "diverged"
+core = false
+reason = "OAuth 1.0a token responses with a repeated parameter or invalid UTF-8 are rejected, and oauth_callback_confirmed must be exactly true."
+tests = [
+  "crates/core/tests/hardening.rs::oauth1_token_responses_are_strict_and_errors_redacted",
+]
+
+[[ability]]
+id = "user-email-verified"
+upstream = "Two\\User and OAuth2\\User expose email without a verification flag (only Okta maps email_verified)"
+status = "diverged"
+core = false
+reason = "SocialUser adds email_verified, set only from an explicit provider claim (Google, Okta, Slack OpenID email_verified; Discord verified) and None otherwise, and an empty user id is rejected instead of mapped."
+tests = [
+  "crates/core/tests/hardening.rs::email_verified_reflects_only_explicit_provider_claims",
+  "crates/core/tests/hardening.rs::empty_user_identifiers_are_rejected",
+]
+
+[[ability]]
+id = "id-token-user-from-token"
+upstream = "GoogleProvider and FacebookProvider userFromToken() verifying ID token JWTs against provider JWKS"
+status = "diverged"
+core = false
+reason = "Not ported: user_from_token always treats its input as an access token and calls the userinfo endpoint. Verify ID tokens with an OpenID Connect library."
 
 [[ability]]
 id = "discord-boolean-allow-gif-config"

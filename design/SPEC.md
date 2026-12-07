@@ -62,8 +62,9 @@ The workspace splits into two crates:
   refresh. Maps `sub -> id`, `nickname -> nickname`, `name -> name`, `email -> email`,
   `picture -> avatar`.
 - **GitHub:** Sends `Accept: application/vnd.github.v3+json`, `Authorization: token {token}`, and
-  `User-Agent`. When `user:email` is requested and `/user` returns `email: null` (or missing),
-  fetches `/user/emails` and selects the first entry with `primary == true && verified == true`.
+  `User-Agent`. When `user:email` is requested (the default), always replaces `email` with the
+  `/user/emails` entry that has `primary == true && verified == true`, or null when there is none or
+  the lookup fails (PHP parity; the public `/user` address is not used).
   Maps `id -> id` (stringified), `login -> nickname`, `name -> name`, `email -> email`,
   `avatar_url -> avatar`.
 - **Slack:** Uses `user_scope` with empty `scope=""` by default (matching `Laravel\Socialite\Two\SlackProvider`)
@@ -77,8 +78,8 @@ The workspace splits into two crates:
   `picture.data.url -> avatar`.
 - **Azure:** Default `tenant` is `"common"`, strictly validated as a single safe path segment.
   Supports custom `graph_url` (validated HTTPS) and `logout_url(redirect_uri)`. Maps `id -> id`,
-  `displayName -> name`, `userPrincipalName` (fallback `mail`) -> `email`, `nickname -> None`,
-  `avatar -> None`.
+  `displayName -> name`, `userPrincipalName -> email` (no fallback; `mail` stays in `raw`),
+  `nickname -> None`, `avatar -> None`, `email_verified -> None` (tenant-controlled).
 - **Okta:** Requires validated HTTPS `base_url` (no userinfo, query, fragment, or path traversal)
   and optional validated `auth_server_id` segment. Supports `logout_url(...)`. Maps `sub -> id`,
   `nickname -> nickname`, `name -> name`, `email -> email`.
@@ -91,7 +92,7 @@ The workspace splits into two crates:
 - **Discord:** Sends `prompt=none` unless `.with_consent()` is enabled. Builds CDN avatar URL
   `https://cdn.discordapp.com/avatars/{id}/{avatar}.{ext}` using `gif` when `allow_gif_avatars` is
   true and the avatar hash contains `a_` followed by at least one character, otherwise
-  `avatar_default_extension` (default `png`). Validates `id` and `avatar` segments before URL
+  `avatar_default_extension` (default `jpg`, as in the pinned `socialiteproviders/discord` 4.2.0). Validates `id` and `avatar` segments before URL
   interpolation. Maps `username` + optional `#{discriminator}` (when `discriminator != "0"`) to
   `nickname`, `username -> name`, `email -> email`.
 - **Twitter (OAuth 1.0a RFC 5849):** Implements full RFC 5849 signing (`HMAC-SHA1`, RFC 5849
@@ -100,7 +101,7 @@ The workspace splits into two crates:
   constant time (`subtle::ConstantTimeEq`), exchanges `oauth_verifier` for access token + secret,
   and fetches `1.1/account/verify_credentials.json?include_email=true`. Maps `id_str` (or `id`) ->
   `id`, `screen_name -> nickname`, `name -> name`, `email -> email`,
-  `profile_image_url_https` (fallback `profile_image_url`) -> `avatar`.
+  `profile_image_url` (fallback `profile_image_url_https`) -> `avatar`.
 
 ## Security Properties
 
@@ -113,11 +114,16 @@ The workspace splits into two crates:
    `client_secret`, `redirect_uri`, `response_type`, `state`, `code_challenge`,
    `code_challenge_method`, `code`, `code_verifier`, `grant_type`, case-insensitively) so callers
    cannot accidentally downgrade security parameters.
-4. **Hardened HTTP Transport:** Pure-Rust TLS (`rustls`), HTTPS enforced by default (opt-in
-   `allow_http` for local mock servers), HTTP redirects disabled, connect/request timeouts,
-   streaming 1 MiB response body limit, and truncated control-character-stripped error messages.
+4. **Hardened HTTP Transport:** Pure-Rust TLS (`rustls`), HTTPS enforced on every request (test-only
+   `allow_insecure_http_for_testing` for local mock servers), HTTP redirects disabled,
+   connect/request timeouts, streaming 1 MiB response body limit, and error strings that never
+   contain the request URL, JSON input, or the secrets a request carried.
 5. **URL & Segment Validation:** Strict validation on `okta.base_url`, `okta.auth_server_id`,
    `gitlab.instance_uri`, `azure.tenant`, `azure.graph_url`, `redirect_uri`, and Discord CDN
    segments.
 6. **Secret Redaction & Zeroization:** `SecretString` redacts to `"[REDACTED]"` in `Debug` and
    zeroizes backing memory on drop via `zeroize`.
+7. **Honest identity mapping:** `SocialUser::email_verified` is set only from an explicit provider
+   claim; empty user ids are rejected.
+
+The full threat model is in [`threat-model.md`](threat-model.md).

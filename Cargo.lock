@@ -1911,6 +1911,7 @@ dependencies = [
  "laravel-rust-socialite-providers-core",
  "serde_json",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]

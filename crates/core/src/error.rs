@@ -56,6 +56,11 @@ pub enum Error {
     #[error("PKCE is enabled but no code_verifier was supplied")]
     MissingPkceVerifier,
 
+    /// A PKCE `code_verifier` is not 43 to 128 characters from `[A-Za-z0-9-._~]` (RFC 7636
+    /// Section 4.1).
+    #[error("PKCE code_verifier is malformed")]
+    InvalidPkceVerifier,
+
     /// The OAuth 1.0a callback is missing `oauth_token` or `oauth_verifier`.
     ///
     /// PHP equivalent: `Laravel\Socialite\One\MissingVerifierException`.
@@ -67,6 +72,9 @@ pub enum Error {
     CallbackNotConfirmed,
 
     /// The upstream OAuth provider returned a non-2xx HTTP status code.
+    ///
+    /// `body` is at most 256 bytes, has control and bidirectional-formatting characters replaced,
+    /// and has the secrets the request carried (client secret, code, verifier, tokens) redacted.
     #[error("provider returned HTTP status {status}: {body}")]
     HttpStatus {
         /// HTTP status code.
@@ -76,6 +84,8 @@ pub enum Error {
     },
 
     /// The HTTP transport failed to send or receive a request.
+    ///
+    /// The message never contains the request URL (which may carry query-string tokens).
     #[error("HTTP transport error: {0}")]
     Transport(String),
 

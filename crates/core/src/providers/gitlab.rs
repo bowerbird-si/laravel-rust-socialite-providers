@@ -68,9 +68,10 @@ impl GitlabProvider {
         self
     }
 
-    /// Permit `http://` for `instance_uri` (local mock testing only).
+    /// Permit `http://` for `instance_uri`. **Testing only**; the default transport still refuses
+    /// plain HTTP unless it was also built with the matching opt-in.
     #[must_use]
-    pub const fn allow_http(mut self, allow: bool) -> Self {
+    pub const fn allow_insecure_http_for_testing(mut self, allow: bool) -> Self {
         self.allow_http = allow;
         self
     }
@@ -147,6 +148,7 @@ pub(crate) fn map_gitlab_user(raw: Map<String, Value>) -> Result<MappedProfile, 
         nickname,
         name,
         email,
+        email_verified: None,
         avatar,
         raw,
     })

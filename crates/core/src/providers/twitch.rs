@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 use crate::http::{HttpRequest, HttpTransport};
 use crate::oauth2::{
     MappedProfile, OAuth2Provider, OAuth2Spec, RefreshStyle, ScopeStyle, json_opt_str, json_string,
+    parse_json_object,
 };
 use crate::{DriverConfig, Error, ProviderCredentials};
 
@@ -102,9 +103,8 @@ impl TwitchProvider {
                         .header("Authorization", format!("Bearer {token}"))
                         .header("Client-Id", creds.client_id());
                     let resp = transport.send(req).await?;
-                    resp.ensure_success()?;
-                    serde_json::from_slice(&resp.body)
-                        .map_err(|err| Error::InvalidUserResponse(err.to_string()))
+                    resp.ensure_success_redacting(&[&token, creds.client_secret()])?;
+                    parse_json_object(&resp.body).map_err(Error::InvalidUserResponse)
                 })
             })),
             user_mapper: Arc::new(map_twitch_user),
@@ -137,6 +137,7 @@ pub(crate) fn map_twitch_user(raw: Map<String, Value>) -> Result<MappedProfile, 
         nickname: display_name.clone(),
         name: display_name,
         email,
+        email_verified: None,
         avatar,
         raw: first,
     })

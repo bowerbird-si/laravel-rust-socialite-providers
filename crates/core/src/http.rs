@@ -12,7 +12,7 @@ use rustls::crypto::ring;
 use rustls::{ClientConfig, RootCertStore};
 
 use crate::Error;
-use crate::validation::{sanitize_error_body, validate_request_url};
+use crate::validation::{sanitize_error_body_redacting, validate_request_url};
 
 /// Default maximum upstream HTTP response size (1 MiB).
 pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 1_048_576;
@@ -95,13 +95,18 @@ impl HttpRequest {
     }
 }
 
+/// Header names whose values are credentials and are always redacted in `Debug` output.
+const SENSITIVE_HEADERS: &[&str] = &["authorization", "proxy-authorization", "cookie", "set-cookie"];
+
 impl fmt::Debug for HttpRequest {
+    /// Redacts credential headers, every query-string value (Facebook and GitLab-style endpoints
+    /// carry `access_token` and `appsecret_proof` in the query), and every form-body value.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let redacted_headers: Vec<(&str, &str)> = self
             .headers
             .iter()
             .map(|(k, v)| {
-                if k.eq_ignore_ascii_case("authorization") {
+                if SENSITIVE_HEADERS.iter().any(|h| k.eq_ignore_ascii_case(h)) {
                     (k.as_str(), "[REDACTED]")
                 } else {
                     (k.as_str(), v.as_str())
@@ -110,7 +115,7 @@ impl fmt::Debug for HttpRequest {
             .collect();
         f.debug_struct("HttpRequest")
             .field("method", &self.method)
-            .field("url", &self.url)
+            .field("url", &redact_url_query(&self.url))
             .field("headers", &redacted_headers)
             .field(
                 "form_body_keys",
@@ -121,6 +126,24 @@ impl fmt::Debug for HttpRequest {
             )
             .finish()
     }
+}
+
+/// Return `url` with every query-string value replaced by `[REDACTED]` (keys are kept) and any
+/// fragment dropped. Used for `Debug` output only.
+pub(crate) fn redact_url_query(url: &str) -> String {
+    let without_fragment = url.split('#').next().unwrap_or_default();
+    let Some((base, query)) = without_fragment.split_once('?') else {
+        return without_fragment.to_owned();
+    };
+    let redacted = query
+        .split('&')
+        .map(|pair| match pair.split_once('=') {
+            Some((key, _)) => format!("{key}=[REDACTED]"),
+            None => pair.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+    format!("{base}?{redacted}")
 }
 
 /// Raw HTTP response returned by an [`HttpTransport`].
@@ -140,12 +163,35 @@ impl HttpResponse {
     ///
     /// Returns [`Error::HttpStatus`] for non-2xx responses.
     pub fn ensure_success(&self) -> Result<(), Error> {
+        self.ensure_success_redacting(&[])
+    }
+
+    /// Like [`Self::ensure_success`], but first replaces every occurrence of each `secrets` value
+    /// (raw, form-encoded, and RFC 3986 percent-encoded) in the error excerpt with `[REDACTED]`.
+    ///
+    /// Built-in drivers pass the client secret, authorization code, PKCE verifier, and tokens they
+    /// sent, so a provider that echoes the request in its error body cannot leak them.
+    ///
+    /// ```
+    /// use laravel_rust_socialite_providers_core::{Error, HttpResponse};
+    ///
+    /// let resp = HttpResponse { status: 400, body: b"bad client_secret=hunter2-secret".to_vec() };
+    /// let Err(Error::HttpStatus { body, .. }) = resp.ensure_success_redacting(&["hunter2-secret"]) else {
+    ///     panic!("expected HttpStatus");
+    /// };
+    /// assert_eq!(body, "bad client_secret=[REDACTED]");
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::HttpStatus`] for non-2xx responses.
+    pub fn ensure_success_redacting(&self, secrets: &[&str]) -> Result<(), Error> {
         if (200..300).contains(&self.status) {
             Ok(())
         } else {
             Err(Error::HttpStatus {
                 status: self.status,
-                body: sanitize_error_body(&self.body),
+                body: sanitize_error_body_redacting(&self.body, secrets),
             })
         }
     }
@@ -166,8 +212,9 @@ pub trait HttpTransport: Send + Sync {
 /// Hardened default [`HttpTransport`] backed by `reqwest` and pure-Rust TLS (`rustls` + `ring` +
 /// `webpki-roots`).
 ///
-/// Enforces:
-/// - `https://` URLs by default (`allow_http(true)` is opt-in for local mock testing).
+/// Enforces, on every request it sends (including requests built by custom drivers):
+/// - `https://` URLs only. Plain `http://` needs the explicit, test-only
+///   [`ReqwestTransportBuilder::allow_insecure_http_for_testing`] opt-in.
 /// - HTTP redirects disabled (`Policy::none()`) so credentials and bearer tokens never leak on
 ///   3xx responses.
 /// - Connect and request timeouts.
@@ -177,7 +224,7 @@ pub trait HttpTransport: Send + Sync {
 /// use laravel_rust_socialite_providers_core::ReqwestTransport;
 ///
 /// let transport = ReqwestTransport::new().unwrap();
-/// assert!(!transport.allows_http());
+/// assert!(!transport.allows_insecure_http());
 /// ```
 #[derive(Clone, Debug)]
 pub struct ReqwestTransport {
@@ -197,16 +244,16 @@ impl ReqwestTransport {
         Self::builder().build()
     }
 
-    /// Return a builder to customize timeouts, response size limits, or `allow_http` for local
-    /// testing.
+    /// Return a builder to customize timeouts and the response size limit.
     #[must_use]
     pub fn builder() -> ReqwestTransportBuilder {
         ReqwestTransportBuilder::default()
     }
 
-    /// Return whether plain `http://` URLs are permitted (always `false` by default).
+    /// Return whether plain `http://` URLs are permitted (`false` unless
+    /// [`ReqwestTransportBuilder::allow_insecure_http_for_testing`] was used).
     #[must_use]
-    pub const fn allows_http(&self) -> bool {
+    pub const fn allows_insecure_http(&self) -> bool {
         self.allow_http
     }
 
@@ -240,9 +287,12 @@ impl Default for ReqwestTransportBuilder {
 }
 
 impl ReqwestTransportBuilder {
-    /// Allow plain `http://` requests (for local mock testing only; keep `false` in production).
+    /// Allow plain `http://` requests. **Testing only**, for local mock servers.
+    ///
+    /// Plain HTTP exposes the client secret, authorization codes, and bearer tokens to anyone on
+    /// the network path. Never enable this in production.
     #[must_use]
-    pub const fn allow_http(mut self, allow: bool) -> Self {
+    pub const fn allow_insecure_http_for_testing(mut self, allow: bool) -> Self {
         self.allow_http = allow;
         self
     }
@@ -290,7 +340,7 @@ impl ReqwestTransportBuilder {
             .timeout(self.timeout)
             .user_agent(self.user_agent)
             .build()
-            .map_err(|err| Error::Transport(err.to_string()))?;
+            .map_err(transport_error)?;
 
         Ok(ReqwestTransport {
             client,
@@ -354,7 +404,7 @@ impl HttpTransport for ReqwestTransport {
                 .headers(header_map)
                 .send()
                 .await
-                .map_err(|err| Error::Transport(err.to_string()))?;
+                .map_err(transport_error)?;
 
             let status = response.status().as_u16();
             if let Some(declared_len) = response.content_length()
@@ -366,11 +416,7 @@ impl HttpTransport for ReqwestTransport {
             }
 
             let mut body = Vec::new();
-            while let Some(chunk) = response
-                .chunk()
-                .await
-                .map_err(|err| Error::Transport(err.to_string()))?
-            {
+            while let Some(chunk) = response.chunk().await.map_err(transport_error)? {
                 if body.len().saturating_add(chunk.len()) > self.max_response_bytes {
                     return Err(Error::ResponseTooLarge {
                         limit: self.max_response_bytes,
@@ -382,6 +428,40 @@ impl HttpTransport for ReqwestTransport {
             Ok(HttpResponse { status, body })
         })
     }
+}
+
+/// Convert a `reqwest` error into [`Error::Transport`] without the request URL.
+///
+/// `reqwest::Error`'s `Display` includes the URL, and some provider endpoints (Facebook's Graph
+/// `/me`) carry `access_token` and `appsecret_proof` in the query string.
+fn transport_error(err: reqwest::Error) -> Error {
+    let err = err.without_url();
+    let kind = if err.is_timeout() {
+        "request timed out"
+    } else if err.is_connect() {
+        "connection failed"
+    } else if err.is_redirect() {
+        "redirect rejected"
+    } else if err.is_body() || err.is_decode() {
+        "response body error"
+    } else if err.is_builder() {
+        "invalid request"
+    } else {
+        "request failed"
+    };
+    // Walk the source chain (I/O, TLS, and HTTP protocol errors) for diagnostics. None of these
+    // layers format the URL, query, headers, or body.
+    let mut detail = String::new();
+    let mut source = std::error::Error::source(&err);
+    while let Some(cause) = source {
+        detail.push_str(": ");
+        detail.push_str(&cause.to_string());
+        source = cause.source();
+    }
+    Error::Transport(crate::validation::sanitize_text(
+        &format!("{kind}{detail}"),
+        crate::validation::MAX_ERROR_EXCERPT_BYTES,
+    ))
 }
 
 /// Encode key-value pairs as `application/x-www-form-urlencoded` (RFC 1738 / HTML form style).

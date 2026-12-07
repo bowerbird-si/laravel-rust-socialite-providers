@@ -79,9 +79,10 @@ impl AzureProvider {
         self
     }
 
-    /// Permit `http://` for `graph_url` (local testing only).
+    /// Permit `http://` for `graph_url`. **Testing only**; the default transport still refuses
+    /// plain HTTP unless it was also built with the matching opt-in.
     #[must_use]
-    pub const fn allow_http_graph_url(mut self, allow: bool) -> Self {
+    pub const fn allow_insecure_http_for_testing(mut self, allow: bool) -> Self {
         self.allow_http_graph_url = allow;
         self
     }
@@ -174,13 +175,16 @@ pub(crate) fn map_azure_user(raw: Map<String, Value>) -> Result<MappedProfile, E
     let id = json_string(&raw, "id")
         .ok_or_else(|| Error::InvalidUserResponse("Azure user missing `id`".to_owned()))?;
     let name = json_opt_str(&raw, "displayName");
-    let email = json_opt_str(&raw, "userPrincipalName").or_else(|| json_opt_str(&raw, "mail"));
+    // PHP maps `email` from `userPrincipalName` only (`mail` stays in `raw`). Neither value is a
+    // verified mailbox: tenant administrators set both, so `email_verified` is always `None`.
+    let email = json_opt_str(&raw, "userPrincipalName");
 
     Ok(MappedProfile {
         id,
         nickname: None,
         name,
         email,
+        email_verified: None,
         avatar: None,
         raw,
     })

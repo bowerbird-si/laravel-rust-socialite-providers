@@ -5,6 +5,7 @@ use std::fmt;
 
 use serde_json::{Map, Value};
 
+use crate::http::redact_url_query;
 use crate::{Error, SecretString, validation::validate_redirect_uri};
 
 /// Normalized user profile and credentials returned by every OAuth 2.0 and OAuth 1.0a driver.
@@ -23,6 +24,7 @@ use crate::{Error, SecretString, validation::validate_redirect_uri};
 ///     nickname: Some("octocat".to_owned()),
 ///     name: Some("The Octocat".to_owned()),
 ///     email: Some("octocat@example.test".to_owned()),
+///     email_verified: Some(true),
 ///     avatar: None,
 ///     token: SecretString::new("access-token-secret"),
 ///     token_secret: None,
@@ -44,7 +46,23 @@ pub struct SocialUser {
     /// Display name (`getName()` in PHP).
     pub name: Option<String>,
     /// Primary email address, when available (`getEmail()` in PHP).
+    ///
+    /// Not every provider verifies this address. Check [`Self::email_verified`] before trusting
+    /// it for account linking.
     pub email: Option<String>,
+    /// Whether the provider explicitly asserted that `email` is verified.
+    ///
+    /// - `Some(true)`: the provider marked this address as verified (Google, Okta, and Slack
+    ///   OpenID `email_verified`; Discord `verified`; GitHub's primary verified `/user/emails`
+    ///   entry).
+    /// - `Some(false)`: the provider reported the address as unverified.
+    /// - `None`: the provider gave no verification signal (Azure, Facebook, GitLab, Slack,
+    ///   Twitch, Twitter, and custom drivers without an `email_verified` claim). Treat it as
+    ///   unverified.
+    ///
+    /// Not in PHP's `User` object (only Okta's `email_verified` attribute and the raw payloads
+    /// carry it); added so applications never have to guess.
+    pub email_verified: Option<bool>,
     /// Avatar image URL, when available (`getAvatar()` in PHP).
     pub avatar: Option<String>,
     /// OAuth 2.0 access token or OAuth 1.0a token (`$user->token` in PHP).
@@ -88,6 +106,7 @@ impl fmt::Debug for SocialUser {
             .field("nickname", &self.nickname)
             .field("name", &self.name)
             .field("email", &self.email)
+            .field("email_verified", &self.email_verified)
             .field("avatar", &self.avatar)
             .field("token", &self.token)
             .field("token_secret", &self.token_secret)
@@ -216,9 +235,10 @@ pub struct OAuth2Authorization {
 }
 
 impl fmt::Debug for OAuth2Authorization {
+    /// Redacts `state`, `pkce_verifier`, and every query value of `url` (which repeats `state`).
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("OAuth2Authorization")
-            .field("url", &self.url)
+            .field("url", &redact_url_query(&self.url))
             .field("state", &self.state)
             .field("pkce_verifier", &self.pkce_verifier)
             .finish()
@@ -264,21 +284,46 @@ pub struct OAuth1RequestToken {
 }
 
 impl fmt::Debug for OAuth1RequestToken {
+    /// Redacts both values: `token` is the OAuth 1.0a equivalent of the OAuth 2.0 `state` binding.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("OAuth1RequestToken")
-            .field("token", &self.token)
+            .field("token", &"[REDACTED]")
             .field("token_secret", &self.token_secret)
             .finish()
     }
 }
 
 /// Output of starting an OAuth 1.0a authorization redirect (`oauth/request_token`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// ```
+/// use laravel_rust_socialite_providers_core::{OAuth1Authorization, OAuth1RequestToken, SecretString};
+///
+/// let auth = OAuth1Authorization {
+///     url: "https://api.twitter.com/oauth/authenticate?oauth_token=temp-token".to_owned(),
+///     request_token: OAuth1RequestToken {
+///         token: "temp-token".to_owned(),
+///         token_secret: SecretString::new("temp-secret"),
+///     },
+/// };
+/// let debug = format!("{auth:?}");
+/// assert!(!debug.contains("temp-token"));
+/// assert!(!debug.contains("temp-secret"));
+/// ```
+#[derive(Clone, PartialEq, Eq)]
 pub struct OAuth1Authorization {
     /// Full authorization URL (`https://api.twitter.com/oauth/authenticate?oauth_token=...`).
     pub url: String,
     /// Temporary credentials to store in the session and pass to `user_from_callback`.
     pub request_token: OAuth1RequestToken,
+}
+
+impl fmt::Debug for OAuth1Authorization {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OAuth1Authorization")
+            .field("url", &redact_url_query(&self.url))
+            .field("request_token", &self.request_token)
+            .finish()
+    }
 }
 
 /// Generic driver configuration stored in [`crate::SocialiteManager`].

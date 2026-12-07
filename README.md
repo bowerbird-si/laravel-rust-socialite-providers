@@ -13,60 +13,98 @@ It matches the PHP packages' authorization URLs, scopes, OAuth 1.0a signing, and
 ```toml
 [dependencies]
 laravel-rust-socialite-providers = "0.1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
 ```rust
-//! Quick start: configure drivers, generate a PKCE-protected OAuth 2.0 authorization URL, and
-//! register a custom provider with `SocialiteManager::extend`. Runs completely offline.
+//! Quick start: a complete Google sign-in with CSRF `state` and PKCE `S256`, verified on the
+//! callback. Runs offline: a stub transport plays Google's token and userinfo endpoints.
+
+use std::collections::HashMap;
+use std::sync::Arc;
 
 use laravel_rust_socialite_providers::{
-    DriverConfig, Error, OAuth2Provider, OAuth2Spec, SocialDriver, SocialiteManager,
+    BoxFuture, DriverConfig, Error, HttpRequest, HttpResponse, HttpTransport, SocialiteManager,
 };
 
-fn main() -> Result<(), Error> {
-    let manager = SocialiteManager::new()?;
-
-    // Configure built-in drivers (or load them automatically via SocialiteServiceProvider).
+#[tokio::main]
+async fn main() -> Result<(), Error> {
+    // In an application, `SocialiteServiceProvider` builds the manager from `GOOGLE_APP_ID`,
+    // `GOOGLE_APP_SECRET` and `APP_URL`, with the default HTTPS-only transport.
+    let manager = SocialiteManager::with_transport(Arc::new(StubGoogle));
     manager.configure(
         "google",
         DriverConfig::new(
             "google-client-id",
             "google-client-secret",
             "https://app.example.test/login/service/google/callback",
-        )
-        .with_option("select_account", "true"),
-    );
-
-    // Register a custom OAuth 2.0 provider via SocialiteManager::extend().
-    manager.extend("acme", |cfg, transport| {
-        let creds = cfg.credentials("acme")?;
-        let spec = OAuth2Spec::standard(
-            "acme",
-            "https://idp.acme.test/oauth/authorize",
-            "https://idp.acme.test/oauth/token",
-            "https://idp.acme.test/oauth/userinfo",
-        );
-        Ok(SocialDriver::OAuth2(OAuth2Provider::with_transport_inner(
-            creds, spec, transport,
-        )))
-    });
-    manager.configure(
-        "acme",
-        DriverConfig::new(
-            "acme-client-id",
-            "acme-client-secret",
-            "https://app.example.test/login/service/acme/callback",
         ),
     );
-
     let google = manager.oauth2("google")?;
-    let auth = google.authorization_request()?;
 
-    println!("Active drivers: {:?}", manager.active_drivers());
-    println!("Google authorization URL: {}", auth.url);
-    println!("CSRF state generated: {}", auth.state.is_some());
-    println!("PKCE verifier generated: {}", auth.pkce_verifier.is_some());
+    // 1. Redirect route: keep `state` and the PKCE verifier in the server-side session, then send
+    //    the browser to `auth.url`.
+    let auth = google.authorization_request()?;
+    let mut session: HashMap<&str, String> = HashMap::new();
+    if let Some(state) = &auth.state {
+        session.insert("oauth_state", state.expose().to_owned());
+    }
+    if let Some(verifier) = &auth.pkce_verifier {
+        session.insert("oauth_verifier", verifier.expose().to_owned());
+    }
+    println!("Redirect to Google (state and PKCE challenge in the query)");
+
+    // 2. Callback route: Google sends the browser back with `?code=...&state=...`.
+    let callback_code = "code-from-google";
+    let callback_state = auth.state.as_ref().map(|s| s.expose().to_owned());
+
+    // Take (remove) the stored values first, so they are used at most once, whatever happens next.
+    let expected_state = session.remove("oauth_state");
+    let verifier = session.remove("oauth_verifier");
+    let user = google
+        .exchange_code(
+            callback_code,
+            callback_state.as_deref(),
+            expected_state.as_deref(),
+            verifier.as_deref(),
+        )
+        .await?;
+
+    // Never log `user.token()`; `SocialUser`'s Debug output redacts it. Link accounts by email
+    // only when the provider asserted it is verified.
+    println!("Signed in Google user {} ({:?})", user.id, user.name);
+    println!("Email {:?}, verified: {:?}", user.email, user.email_verified);
+
+    // A forged or replayed callback fails: the stored state is gone, or does not match.
+    let replay = google
+        .exchange_code(callback_code, Some("forged-state"), None, None)
+        .await;
+    assert!(matches!(replay, Err(Error::StateMismatch)));
+    println!("Replayed callback rejected: {}", replay.is_err());
     Ok(())
+}
+
+/// Plays Google's token and userinfo endpoints so the example needs no network.
+struct StubGoogle;
+
+impl HttpTransport for StubGoogle {
+    fn send<'a>(&'a self, request: HttpRequest) -> BoxFuture<'a, Result<HttpResponse, Error>> {
+        let body = match request.url.as_str() {
+            "https://www.googleapis.com/oauth2/v4/token" => {
+                r#"{"access_token":"stub-access-token","expires_in":3599,"scope":"openid profile email"}"#
+            }
+            "https://www.googleapis.com/oauth2/v3/userinfo?prettyPrint=false" => {
+                r#"{"sub":"110169484474386276334","name":"Ada Lovelace","email":"ada@example.test","email_verified":true}"#
+            }
+            _ => r#"{"error":"not_found"}"#,
+        };
+        Box::pin(async move {
+            Ok(HttpResponse {
+                status: 200,
+                body: body.as_bytes().to_vec(),
+            })
+        })
+    }
 }
 ```
 
@@ -80,7 +118,7 @@ Follows [socialiteproviders/manager](https://github.com/SocialiteProviders/Manag
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | 17 | 13 | 4 | 0 | 49 | 2026-12-07 |
+| full | 21 | 13 | 8 | 0 | 49 | 2026-12-07 |
 
 Fixtures are generated by PHP itself: PHP 8.4, laravel/socialite 5.33.0, socialiteproviders/discord 4.2.0, socialiteproviders/gitlab 4.1.0, socialiteproviders/manager 4.10.0, socialiteproviders/microsoft-azure 5.2.1, socialiteproviders/okta 4.5.0, socialiteproviders/twitch 5.4.0.
 
@@ -89,9 +127,13 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 
 ## Differences from PHP
 
-- **Explicit state hand-off and PKCE `S256` defaults:** `authorization_request()` and `request_token()` return explicit state/verifier/request-token hand-off values instead of mutating hidden session state, and PKCE `S256` is enabled by default on supporting OAuth 2.0 providers (toggleable via `.pkce(bool)`).
-- **Reserved protocol parameters rejected in `with_params`:** `client_id`, `client_secret`, `redirect_uri`, `response_type`, `state`, `code_challenge`, `code_challenge_method`, `code`, `code_verifier`, and `grant_type` cannot be overwritten via custom query parameters.
-- **Strict URL/segment validation and hardened HTTP transport:** custom base URLs (`okta`, `gitlab`, `azure.graph_url`) and segments (`azure.tenant`, `okta.auth_server_id`, Discord avatar hashes) are validated against traversal and injection; the default `ReqwestTransport` uses pure-Rust TLS (`rustls`), enforces HTTPS, disables redirects, caps responses at 1 MiB, and sanitizes error excerpts; tokens and secrets are redacted in `Debug` and zeroized on drop.
+- **Explicit state hand-off and PKCE `S256` defaults:** `authorization_request()` and `request_token()` return explicit state/verifier/request-token hand-off values instead of mutating hidden session state, and PKCE `S256` is enabled by default on supporting OAuth 2.0 providers (toggleable via `.pkce(bool)`). Remove the stored values from the session before the callback call; `user_from_callback` consumes the OAuth 1.0a request token, and PKCE verifiers must match RFC 7636.
+- **Reserved protocol parameters rejected in `with_params`:** `client_id`, `client_secret`, `redirect_uri`, `response_type`, `state`, `code_challenge`, `code_challenge_method`, `code`, `code_verifier`, and `grant_type` cannot be overwritten via custom query parameters. Other keys (such as `scope`) replace the generated value, as PHP's `array_merge` does.
+- **Strict URL/segment validation and hardened HTTP transport:** custom base URLs (`okta`, `gitlab`, `azure.graph_url`) and segments (`azure.tenant`, `okta.auth_server_id`, `facebook.graph_version`, Discord avatar hashes) are validated against traversal and injection; the default `ReqwestTransport` uses pure-Rust TLS (`rustls`), enforces HTTPS on every request, disables redirects, sets timeouts, and caps responses at 1 MiB; tokens and secrets are redacted in `Debug` and zeroized on drop.
+- **Secret-free errors:** error strings never include the request URL, the JSON input, or the client secret, code, verifier, or tokens a request carried; provider error excerpts are redacted and truncated to 256 bytes.
+- **Strict OAuth 1.0a token responses:** a response with a repeated parameter or invalid UTF-8 is rejected, where PHP's `parse_str` keeps the last value.
+- **`email_verified` on `SocialUser`:** set only from an explicit provider claim (Google, Okta, and Slack OpenID `email_verified`; Discord `verified`), otherwise `None`. An empty user id is rejected. Link accounts by email only when it is `Some(true)`.
+- **ID tokens in `user_from_token` not ported:** PHP's Google and Facebook drivers verify an ID token JWT passed to `userFromToken()`; here the input is always treated as an access token. Use an OpenID Connect library for ID tokens.
 - **Discord `allow_gif_avatars = false` respected:** unlike PHP's `ConfigTrait::getConfig()` (`empty(false)` fallback), setting `allow_gif_avatars = false` disables `.gif` avatar URLs as configured.
 
 See [Migrating from PHP](https://github.com/bowerbird-si/laravel-rust-socialite-providers/blob/main/docs/migrating-from-php.md) for side-by-side examples.
@@ -110,7 +152,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-socialite-providers
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-22 tests · 49 PHP fixtures (counted by `kit readme`)
+31 tests · 49 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

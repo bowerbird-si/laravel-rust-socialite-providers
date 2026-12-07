@@ -7,12 +7,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use hmac::{Hmac, KeyInit, Mac};
-use serde_json::{Map, Value};
 use sha1::Sha1;
 use url::Url;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::http::{HttpMethod, HttpRequest, HttpTransport, default_transport};
-use crate::oauth2::{MappedProfile, UserMapper};
+use crate::oauth2::{MappedProfile, UserMapper, map_checked, parse_json_object};
 use crate::secret::{constant_time_eq, random_hex};
 use crate::{Error, OAuth1Authorization, OAuth1RequestToken, ProviderCredentials, SecretString, SocialUser};
 
@@ -80,11 +80,13 @@ pub fn hmac_sha1_sign(
     token_secret: Option<&str>,
 ) -> Result<String, Error> {
     let base_string = signature_base_string(method, uri, parameters)?;
-    let signing_key = format!(
+    let encoded_consumer_secret = Zeroizing::new(percent_encode(consumer_secret));
+    let encoded_token_secret = Zeroizing::new(percent_encode(token_secret.unwrap_or("")));
+    let signing_key = Zeroizing::new(format!(
         "{}&{}",
-        percent_encode(consumer_secret),
-        percent_encode(token_secret.unwrap_or(""))
-    );
+        encoded_consumer_secret.as_str(),
+        encoded_token_secret.as_str()
+    ));
 
     type HmacSha1 = Hmac<Sha1>;
     let mut mac = match HmacSha1::new_from_slice(signing_key.as_bytes()) {
@@ -315,50 +317,41 @@ impl OAuth1Provider {
             .header("Authorization", auth_header)
             .header("Accept", "application/x-www-form-urlencoded");
 
-        let resp = self.transport.send(req).await?;
-        resp.ensure_success()?;
+        let mut resp = self.transport.send(req).await?;
+        resp.ensure_success_redacting(&[self.credentials.client_secret()])?;
 
-        let parsed = parse_form_response(&resp.body)?;
-        let confirmed = parsed
-            .get("oauth_callback_confirmed")
-            .map(String::as_str)
-            .unwrap_or("");
-        if confirmed != "true" {
+        let parsed = parse_form_response(&resp.body);
+        resp.body.zeroize();
+        let mut parsed = parsed?;
+        if parsed.get("oauth_callback_confirmed") != Some("true") {
             return Err(Error::CallbackNotConfirmed);
         }
 
-        let token = parsed
-            .get("oauth_token")
-            .filter(|v| !v.is_empty())
-            .cloned()
-            .ok_or_else(|| {
-                Error::InvalidTokenResponse(
-                    "OAuth 1.0a request_token response missing `oauth_token`".to_owned(),
-                )
-            })?;
+        let token = parsed.take_non_empty("oauth_token").ok_or_else(|| {
+            Error::InvalidTokenResponse("OAuth 1.0a request_token response missing `oauth_token`".to_owned())
+        })?;
+        let token_secret = parsed.take_non_empty("oauth_token_secret").ok_or_else(|| {
+            Error::InvalidTokenResponse(
+                "OAuth 1.0a request_token response missing `oauth_token_secret`".to_owned(),
+            )
+        })?;
 
-        let token_secret = parsed
-            .get("oauth_token_secret")
-            .filter(|v| !v.is_empty())
-            .cloned()
-            .ok_or_else(|| {
-                Error::InvalidTokenResponse(
-                    "OAuth 1.0a request_token response missing `oauth_token_secret`".to_owned(),
-                )
-            })?;
-
-        let url = self.authorization_url(&token);
+        let url = self.authorization_url(token.expose());
         Ok(OAuth1Authorization {
             url,
             request_token: OAuth1RequestToken {
-                token,
-                token_secret: SecretString::new(token_secret),
+                token: token.expose().to_owned(),
+                token_secret,
             },
         })
     }
 
     /// Step 2 & 3 of OAuth 1.0a: verify callback `oauth_token` against `stored` in constant time,
     /// exchange `oauth_verifier` for access credentials, and fetch the normalized [`SocialUser`].
+    ///
+    /// `stored` is taken by value and dropped (its secret zeroized) when this call returns, on
+    /// success or failure. **Remove it from the session before calling**, so a request token can
+    /// be used for at most one callback.
     ///
     /// PHP equivalent: `Laravel\Socialite\One\AbstractProvider::user()`.
     ///
@@ -370,7 +363,7 @@ impl OAuth1Provider {
         &self,
         callback_token: &str,
         callback_verifier: &str,
-        stored: &OAuth1RequestToken,
+        stored: OAuth1RequestToken,
     ) -> Result<SocialUser, Error> {
         if callback_token.trim().is_empty() || callback_verifier.trim().is_empty() {
             return Err(Error::MissingOAuth1Verifier);
@@ -408,30 +401,27 @@ impl OAuth1Provider {
             .header("Authorization", auth_header)
             .header("Accept", "application/x-www-form-urlencoded");
 
-        let resp = self.transport.send(req).await?;
-        resp.ensure_success()?;
+        let mut resp = self.transport.send(req).await?;
+        resp.ensure_success_redacting(&[
+            self.credentials.client_secret(),
+            stored.token_secret.expose(),
+            callback_verifier,
+        ])?;
+        drop(stored);
 
-        let parsed = parse_form_response(&resp.body)?;
-        let access_token = parsed
-            .get("oauth_token")
-            .filter(|v| !v.is_empty())
-            .cloned()
-            .ok_or_else(|| {
-                Error::InvalidTokenResponse(
-                    "OAuth 1.0a access_token response missing `oauth_token`".to_owned(),
-                )
-            })?;
-        let access_secret = parsed
-            .get("oauth_token_secret")
-            .filter(|v| !v.is_empty())
-            .cloned()
-            .ok_or_else(|| {
-                Error::InvalidTokenResponse(
-                    "OAuth 1.0a access_token response missing `oauth_token_secret`".to_owned(),
-                )
-            })?;
+        let parsed = parse_form_response(&resp.body);
+        resp.body.zeroize();
+        let mut parsed = parsed?;
+        let access_token = parsed.take_non_empty("oauth_token").ok_or_else(|| {
+            Error::InvalidTokenResponse("OAuth 1.0a access_token response missing `oauth_token`".to_owned())
+        })?;
+        let access_secret = parsed.take_non_empty("oauth_token_secret").ok_or_else(|| {
+            Error::InvalidTokenResponse(
+                "OAuth 1.0a access_token response missing `oauth_token_secret`".to_owned(),
+            )
+        })?;
 
-        self.user_from_token_and_secret(&access_token, &access_secret)
+        self.user_from_token_and_secret(access_token.expose(), access_secret.expose())
             .await
     }
 
@@ -483,17 +473,17 @@ impl OAuth1Provider {
             .header("Accept", "application/json");
 
         let resp = self.transport.send(req).await?;
-        resp.ensure_success()?;
+        resp.ensure_success_redacting(&[self.credentials.client_secret(), token, token_secret])?;
 
-        let raw: Map<String, Value> =
-            serde_json::from_slice(&resp.body).map_err(|err| Error::InvalidUserResponse(err.to_string()))?;
-        let profile = (self.spec.user_mapper)(raw)?;
+        let raw = parse_json_object(&resp.body).map_err(Error::InvalidUserResponse)?;
+        let profile = map_checked(&self.spec.user_mapper, raw)?;
 
         Ok(SocialUser {
             id: profile.id,
             nickname: profile.nickname,
             name: profile.name,
             email: profile.email,
+            email_verified: profile.email_verified,
             avatar: profile.avatar,
             token: SecretString::new(token),
             token_secret: Some(SecretString::new(token_secret)),
@@ -509,8 +499,11 @@ impl OAuth1Provider {
     /// # Errors
     ///
     /// Returns [`Error::InvalidUserResponse`] if required fields are absent.
-    pub fn map_raw_user(&self, raw: Map<String, Value>) -> Result<MappedProfile, Error> {
-        (self.spec.user_mapper)(raw)
+    pub fn map_raw_user(
+        &self,
+        raw: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<MappedProfile, Error> {
+        map_checked(&self.spec.user_mapper, raw)
     }
 }
 
@@ -521,12 +514,79 @@ fn unix_timestamp() -> Result<String, Error> {
     Ok(duration.as_secs().to_string())
 }
 
-fn parse_form_response(body: &[u8]) -> Result<std::collections::BTreeMap<String, String>, Error> {
-    let text = std::str::from_utf8(body)
-        .map_err(|err| Error::InvalidTokenResponse(format!("non-UTF-8 form body: {err}")))?;
-    let mut map = std::collections::BTreeMap::new();
-    for (k, v) in url::form_urlencoded::parse(text.as_bytes()) {
-        map.insert(k.into_owned(), v.into_owned());
+/// Parsed `application/x-www-form-urlencoded` OAuth 1.0a token response whose values are
+/// zeroized on drop.
+struct FormResponse(Vec<(String, String)>);
+
+impl FormResponse {
+    fn get(&self, key: &str) -> Option<&str> {
+        self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
     }
-    Ok(map)
+
+    /// Move a non-empty value out as a [`SecretString`].
+    fn take_non_empty(&mut self, key: &str) -> Option<SecretString> {
+        let idx = self.0.iter().position(|(k, v)| k == key && !v.is_empty())?;
+        let (_, value) = self.0.swap_remove(idx);
+        Some(SecretString::new(value))
+    }
+}
+
+impl Drop for FormResponse {
+    fn drop(&mut self) {
+        for (key, value) in &mut self.0 {
+            key.zeroize();
+            value.zeroize();
+        }
+    }
+}
+
+/// Parse an OAuth 1.0a token response (RFC 5849 Section 2.1 and 2.3).
+///
+/// Rejects non-UTF-8 bodies and repeated keys: a response with two `oauth_token` or two
+/// `oauth_callback_confirmed` values is ambiguous, and picking either would let a parser
+/// differential decide which credentials are used.
+fn parse_form_response(body: &[u8]) -> Result<FormResponse, Error> {
+    if std::str::from_utf8(body).is_err() {
+        return Err(Error::InvalidTokenResponse(
+            "OAuth 1.0a token response is not valid UTF-8".to_owned(),
+        ));
+    }
+    let mut out = FormResponse(Vec::new());
+    for (k, v) in url::form_urlencoded::parse(body) {
+        if out.0.iter().any(|(existing, _)| existing.as_str() == k.as_ref()) {
+            return Err(Error::InvalidTokenResponse(
+                "OAuth 1.0a token response repeats a parameter".to_owned(),
+            ));
+        }
+        out.0.push((k.into_owned(), v.into_owned()));
+    }
+    Ok(out)
+}
+
+/// Fuzzing and test hook: parse an OAuth 1.0a form token response and return
+/// `(oauth_token, oauth_token_secret, oauth_callback_confirmed)` as the provider code sees them.
+///
+/// ```
+/// use laravel_rust_socialite_providers_core::oauth1::parse_token_response;
+///
+/// let (token, secret, confirmed) =
+///     parse_token_response(b"oauth_token=t&oauth_token_secret=s&oauth_callback_confirmed=true").unwrap();
+/// assert_eq!(token.as_deref(), Some("t"));
+/// assert_eq!(secret.as_ref().map(|s| s.expose()), Some("s"));
+/// assert!(confirmed);
+/// assert!(parse_token_response(b"oauth_token=a&oauth_token=b").is_err());
+/// ```
+///
+/// # Errors
+///
+/// Returns [`Error::InvalidTokenResponse`] for non-UTF-8 bodies or repeated parameters.
+#[doc(hidden)]
+pub fn parse_token_response(body: &[u8]) -> Result<(Option<String>, Option<SecretString>, bool), Error> {
+    let mut parsed = parse_form_response(body)?;
+    let confirmed = parsed.get("oauth_callback_confirmed") == Some("true");
+    let token = parsed
+        .take_non_empty("oauth_token")
+        .map(|t| t.expose().to_owned());
+    let secret = parsed.take_non_empty("oauth_token_secret");
+    Ok((token, secret, confirmed))
 }

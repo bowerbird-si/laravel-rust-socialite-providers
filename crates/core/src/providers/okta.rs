@@ -7,7 +7,8 @@ use serde_json::{Map, Value};
 
 use crate::http::{HttpTransport, encode_form_body};
 use crate::oauth2::{
-    MappedProfile, OAuth2Provider, OAuth2Spec, RefreshStyle, ScopeStyle, json_opt_str, json_string,
+    MappedProfile, OAuth2Provider, OAuth2Spec, RefreshStyle, ScopeStyle, json_opt_bool, json_opt_str,
+    json_string,
 };
 use crate::validation::{validate_base_url, validate_path_segment, validate_redirect_uri};
 use crate::{DriverConfig, Error, ProviderCredentials};
@@ -70,9 +71,10 @@ impl OktaProvider {
         self
     }
 
-    /// Permit `http://` for `base_url` (local mock testing only).
+    /// Permit `http://` for `base_url`. **Testing only**; the default transport still refuses
+    /// plain HTTP unless it was also built with the matching opt-in.
     #[must_use]
-    pub const fn allow_http(mut self, allow: bool) -> Self {
+    pub const fn allow_insecure_http_for_testing(mut self, allow: bool) -> Self {
         self.allow_http = allow;
         self
     }
@@ -183,12 +185,14 @@ pub(crate) fn map_okta_user(raw: Map<String, Value>) -> Result<MappedProfile, Er
     let nickname = json_opt_str(&raw, "nickname");
     let name = json_opt_str(&raw, "name");
     let email = json_opt_str(&raw, "email");
+    let email_verified = email.as_ref().and_then(|_| json_opt_bool(&raw, "email_verified"));
 
     Ok(MappedProfile {
         id,
         nickname,
         name,
         email,
+        email_verified,
         avatar: None,
         raw,
     })

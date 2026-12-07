@@ -17,6 +17,7 @@ authors.workspace = true
 [dependencies]
 laravel-rust.workspace = true
 laravel-rust-socialite-providers-core.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
