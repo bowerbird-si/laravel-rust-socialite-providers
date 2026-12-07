@@ -1,4 +1,5 @@
-//! Laravel for Rust `ServiceProvider` registering [`SocialiteConfig`] and [`SocialiteManager`].
+//! Laravel for Rust `ServiceProvider` registering [`SocialiteConfig`] and
+//! [`crate::SocialiteManager`].
 
 use std::sync::Arc;
 
@@ -12,7 +13,7 @@ use laravel_rust_socialite_providers_core::{
 use crate::SocialiteConfig;
 
 /// Service provider that registers [`SocialiteConfig`] and a container-managed
-/// [`SocialiteManager`] singleton in Laravel for Rust.
+/// [`crate::SocialiteManager`] singleton in Laravel for Rust.
 ///
 /// PHP equivalents: `Laravel\Socialite\SocialiteServiceProvider` and
 /// `SocialiteProviders\Manager\ServiceProvider`.
@@ -56,7 +57,7 @@ impl SocialiteServiceProvider {
     }
 
     /// Supply a custom [`HttpTransport`] for every driver resolved through the container's
-    /// [`SocialiteManager`] (for example, a mock transport in tests).
+    /// [`crate::SocialiteManager`] (for example, a mock transport in tests).
     #[must_use]
     pub fn with_transport(mut self, transport: Arc<dyn HttpTransport>) -> Self {
         self.transport = Some(transport);
