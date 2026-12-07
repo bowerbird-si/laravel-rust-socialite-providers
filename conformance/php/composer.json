@@ -5,9 +5,18 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
-        "socialiteproviders/manager": "4.10.0"
+        "laravel/socialite": "5.33.0",
+        "socialiteproviders/discord": "^4.2",
+        "socialiteproviders/gitlab": "^4.1",
+        "socialiteproviders/manager": "4.10.0",
+        "socialiteproviders/microsoft-azure": "^5.2",
+        "socialiteproviders/okta": "^4.5",
+        "socialiteproviders/twitch": "^5.4"
     },
     "config": {
+        "platform": {
+            "php": "8.4.0"
+        },
         "sort-packages": true
     }
 }

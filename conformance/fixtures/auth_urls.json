@@ -1,0 +1,459 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.4.27",
+        "packages": {
+            "carbonphp/carbon-doctrine-types": "3.2.1",
+            "doctrine/inflector": "2.1.1",
+            "firebase/php-jwt": "v7.2.2",
+            "fruitcake/php-cors": "v1.4.0",
+            "guzzlehttp/guzzle": "8.6.4",
+            "guzzlehttp/promises": "3.2.0",
+            "guzzlehttp/psr7": "3.6.1",
+            "guzzlehttp/uri-template": "v2.0.1",
+            "illuminate/collections": "v13.45.0",
+            "illuminate/conditionable": "v13.45.0",
+            "illuminate/contracts": "v13.45.0",
+            "illuminate/filesystem": "v13.45.0",
+            "illuminate/http": "v13.45.0",
+            "illuminate/macroable": "v13.45.0",
+            "illuminate/reflection": "v13.45.0",
+            "illuminate/session": "v13.45.0",
+            "illuminate/support": "v13.45.0",
+            "laravel/socialite": "v5.33.0",
+            "league/oauth1-client": "v1.12.0",
+            "nesbot/carbon": "3.15.2",
+            "paragonie/constant_time_encoding": "v3.1.5",
+            "phpseclib/phpseclib": "4.0.4",
+            "psr/clock": "1.0.0",
+            "psr/container": "2.0.2",
+            "psr/event-dispatcher": "1.0.0",
+            "psr/http-client": "1.0.3",
+            "psr/http-factory": "1.1.0",
+            "psr/http-message": "2.0",
+            "psr/log": "3.0.2",
+            "psr/simple-cache": "3.0.0",
+            "socialiteproviders/discord": "4.2.0",
+            "socialiteproviders/gitlab": "4.1.0",
+            "socialiteproviders/manager": "4.10.0",
+            "socialiteproviders/microsoft-azure": "5.2.1",
+            "socialiteproviders/okta": "4.5.0",
+            "socialiteproviders/twitch": "5.4.0",
+            "symfony/clock": "v8.0.8",
+            "symfony/deprecation-contracts": "v3.8.1",
+            "symfony/error-handler": "v8.0.15",
+            "symfony/event-dispatcher": "v8.0.15",
+            "symfony/event-dispatcher-contracts": "v3.8.1",
+            "symfony/finder": "v8.0.14",
+            "symfony/http-foundation": "v8.0.15",
+            "symfony/http-kernel": "v8.0.15",
+            "symfony/mime": "v8.0.15",
+            "symfony/polyfill-ctype": "v1.37.0",
+            "symfony/polyfill-intl-idn": "v1.43.0",
+            "symfony/polyfill-intl-normalizer": "v1.43.0",
+            "symfony/polyfill-mbstring": "v1.44.1",
+            "symfony/polyfill-php80": "v1.43.0",
+            "symfony/polyfill-php82": "v1.43.0",
+            "symfony/polyfill-php84": "v1.43.0",
+            "symfony/polyfill-php85": "v1.44.0",
+            "symfony/polyfill-php86": "v1.44.1",
+            "symfony/polyfill-time": "v1.42.0",
+            "symfony/translation": "v8.0.14",
+            "symfony/translation-contracts": "v3.8.1",
+            "symfony/var-dumper": "v8.0.15",
+            "voku/portable-ascii": "2.1.1"
+        }
+    },
+    "group": "auth_urls",
+    "cases": [
+        {
+            "id": "google-default",
+            "out": {
+                "auth_url": "https://accounts.google.com/o/oauth2/auth?client_id=google-client-id&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fgoogle%2Fcallback&scope=openid+profile+email&response_type=code&state=fixed-state-0123456789abcdef",
+                "base_url": "https://accounts.google.com/o/oauth2/auth",
+                "query": {
+                    "client_id": "google-client-id",
+                    "redirect_uri": "https://app.example.test/login/service/google/callback",
+                    "scope": "openid profile email",
+                    "response_type": "code",
+                    "state": "fixed-state-0123456789abcdef"
+                },
+                "token_url": "https://www.googleapis.com/oauth2/v4/token",
+                "scopes": [
+                    "openid",
+                    "profile",
+                    "email"
+                ]
+            }
+        },
+        {
+            "id": "google-select-account-and-hd",
+            "out": {
+                "auth_url": "https://accounts.google.com/o/oauth2/auth?client_id=google-client-id&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fgoogle%2Fcallback&scope=openid+profile+email&response_type=code&state=fixed-state-google-2&prompt=select_account&hd=example.org",
+                "base_url": "https://accounts.google.com/o/oauth2/auth",
+                "query": {
+                    "client_id": "google-client-id",
+                    "redirect_uri": "https://app.example.test/login/service/google/callback",
+                    "scope": "openid profile email",
+                    "response_type": "code",
+                    "state": "fixed-state-google-2",
+                    "prompt": "select_account",
+                    "hd": "example.org"
+                },
+                "token_url": "https://www.googleapis.com/oauth2/v4/token",
+                "scopes": [
+                    "openid",
+                    "profile",
+                    "email"
+                ]
+            }
+        },
+        {
+            "id": "google-pkce-s256",
+            "out": {
+                "auth_url": "https://accounts.google.com/o/oauth2/auth?client_id=google-client-id&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fgoogle%2Fcallback&scope=openid+profile+email&response_type=code&state=fixed-state-pkce&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256",
+                "base_url": "https://accounts.google.com/o/oauth2/auth",
+                "query": {
+                    "client_id": "google-client-id",
+                    "redirect_uri": "https://app.example.test/login/service/google/callback",
+                    "scope": "openid profile email",
+                    "response_type": "code",
+                    "state": "fixed-state-pkce",
+                    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                    "code_challenge_method": "S256"
+                },
+                "token_url": "https://www.googleapis.com/oauth2/v4/token",
+                "scopes": [
+                    "openid",
+                    "profile",
+                    "email"
+                ]
+            }
+        },
+        {
+            "id": "github-default",
+            "out": {
+                "auth_url": "https://github.com/login/oauth/authorize?client_id=gh-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fgithub%2Fcallback&scope=user%3Aemail&response_type=code&state=fixed-state-gh",
+                "base_url": "https://github.com/login/oauth/authorize",
+                "query": {
+                    "client_id": "gh-client",
+                    "redirect_uri": "https://app.example.test/login/service/github/callback",
+                    "scope": "user:email",
+                    "response_type": "code",
+                    "state": "fixed-state-gh"
+                },
+                "token_url": "https://github.com/login/oauth/access_token",
+                "scopes": [
+                    "user:email"
+                ]
+            }
+        },
+        {
+            "id": "github-extra-scopes-dedup",
+            "out": {
+                "auth_url": "https://github.com/login/oauth/authorize?client_id=gh-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fgithub%2Fcallback&scope=user%3Aemail%2Cread%3Aorg%2Crepo&response_type=code&state=fixed-state-gh-2",
+                "base_url": "https://github.com/login/oauth/authorize",
+                "query": {
+                    "client_id": "gh-client",
+                    "redirect_uri": "https://app.example.test/login/service/github/callback",
+                    "scope": "user:email,read:org,repo",
+                    "response_type": "code",
+                    "state": "fixed-state-gh-2"
+                },
+                "token_url": "https://github.com/login/oauth/access_token",
+                "scopes": [
+                    "user:email",
+                    "read:org",
+                    "repo"
+                ]
+            }
+        },
+        {
+            "id": "slack-default-user-scope",
+            "out": {
+                "auth_url": "https://slack.com/oauth/v2/authorize?client_id=slack-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fslack%2Fcallback&scope=&response_type=code&state=fixed-state-slack&user_scope=identity.basic%2Cidentity.email%2Cidentity.team%2Cidentity.avatar",
+                "base_url": "https://slack.com/oauth/v2/authorize",
+                "query": {
+                    "client_id": "slack-client",
+                    "redirect_uri": "https://app.example.test/login/service/slack/callback",
+                    "scope": "",
+                    "response_type": "code",
+                    "state": "fixed-state-slack",
+                    "user_scope": "identity.basic,identity.email,identity.team,identity.avatar"
+                },
+                "token_url": "https://slack.com/api/oauth.v2.access",
+                "scopes": [
+                    "identity.basic",
+                    "identity.email",
+                    "identity.team",
+                    "identity.avatar"
+                ]
+            }
+        },
+        {
+            "id": "slack-bot-user",
+            "out": {
+                "auth_url": "https://slack.com/oauth/v2/authorize?client_id=slack-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fslack%2Fcallback&scope=channels%3Aread%2Cchat%3Awrite&response_type=code&state=fixed-state-slack-bot",
+                "base_url": "https://slack.com/oauth/v2/authorize",
+                "query": {
+                    "client_id": "slack-client",
+                    "redirect_uri": "https://app.example.test/login/service/slack/callback",
+                    "scope": "channels:read,chat:write",
+                    "response_type": "code",
+                    "state": "fixed-state-slack-bot"
+                },
+                "token_url": "https://slack.com/api/oauth.v2.access",
+                "scopes": [
+                    "channels:read",
+                    "chat:write"
+                ]
+            }
+        },
+        {
+            "id": "slack-openid-default",
+            "out": {
+                "auth_url": "https://slack.com/openid/connect/authorize?client_id=slack-oidc-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fslack%2Fcallback&scope=openid+email+profile&response_type=code&state=fixed-state-slack-oidc",
+                "base_url": "https://slack.com/openid/connect/authorize",
+                "query": {
+                    "client_id": "slack-oidc-client",
+                    "redirect_uri": "https://app.example.test/login/service/slack/callback",
+                    "scope": "openid email profile",
+                    "response_type": "code",
+                    "state": "fixed-state-slack-oidc"
+                },
+                "token_url": "https://slack.com/api/openid.connect.token",
+                "scopes": [
+                    "openid",
+                    "email",
+                    "profile"
+                ]
+            }
+        },
+        {
+            "id": "facebook-default",
+            "out": {
+                "auth_url": "https://www.facebook.com/v23.0/dialog/oauth?client_id=fb-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Ffacebook%2Fcallback&scope=email&response_type=code&state=fixed-state-fb",
+                "base_url": "https://www.facebook.com/v23.0/dialog/oauth",
+                "query": {
+                    "client_id": "fb-client",
+                    "redirect_uri": "https://app.example.test/login/service/facebook/callback",
+                    "scope": "email",
+                    "response_type": "code",
+                    "state": "fixed-state-fb"
+                },
+                "token_url": "https://graph.facebook.com/v23.0/oauth/access_token",
+                "scopes": [
+                    "email"
+                ]
+            }
+        },
+        {
+            "id": "facebook-popup-rerequest-version",
+            "out": {
+                "auth_url": "https://www.facebook.com/v22.0/dialog/oauth?client_id=fb-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Ffacebook%2Fcallback&scope=email&response_type=code&state=fixed-state-fb-2&display=popup&auth_type=rerequest",
+                "base_url": "https://www.facebook.com/v22.0/dialog/oauth",
+                "query": {
+                    "client_id": "fb-client",
+                    "redirect_uri": "https://app.example.test/login/service/facebook/callback",
+                    "scope": "email",
+                    "response_type": "code",
+                    "state": "fixed-state-fb-2",
+                    "display": "popup",
+                    "auth_type": "rerequest"
+                },
+                "token_url": "https://graph.facebook.com/v22.0/oauth/access_token",
+                "scopes": [
+                    "email"
+                ]
+            }
+        },
+        {
+            "id": "azure-default-common",
+            "out": {
+                "auth_url": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=azure-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fazure%2Fcallback&scope=User.Read&response_type=code&state=fixed-state-azure",
+                "base_url": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+                "query": {
+                    "client_id": "azure-client",
+                    "redirect_uri": "https://app.example.test/login/service/azure/callback",
+                    "scope": "User.Read",
+                    "response_type": "code",
+                    "state": "fixed-state-azure"
+                },
+                "token_url": "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+                "scopes": [
+                    "User.Read"
+                ]
+            }
+        },
+        {
+            "id": "azure-custom-tenant",
+            "out": {
+                "auth_url": "https://login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/v2.0/authorize?client_id=azure-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fazure%2Fcallback&scope=User.Read+offline_access&response_type=code&state=fixed-state-azure-tenant",
+                "base_url": "https://login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/v2.0/authorize",
+                "query": {
+                    "client_id": "azure-client",
+                    "redirect_uri": "https://app.example.test/login/service/azure/callback",
+                    "scope": "User.Read offline_access",
+                    "response_type": "code",
+                    "state": "fixed-state-azure-tenant"
+                },
+                "token_url": "https://login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/v2.0/token",
+                "scopes": [
+                    "User.Read",
+                    "offline_access"
+                ]
+            }
+        },
+        {
+            "id": "okta-org-server",
+            "out": {
+                "auth_url": "https://dev-123456.okta.com/oauth2/v1/authorize?client_id=okta-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fokta%2Fcallback&scope=openid+profile+email&response_type=code&state=fixed-state-okta",
+                "base_url": "https://dev-123456.okta.com/oauth2/v1/authorize",
+                "query": {
+                    "client_id": "okta-client",
+                    "redirect_uri": "https://app.example.test/login/service/okta/callback",
+                    "scope": "openid profile email",
+                    "response_type": "code",
+                    "state": "fixed-state-okta"
+                },
+                "token_url": "https://dev-123456.okta.com/oauth2/v1/token",
+                "scopes": [
+                    "openid",
+                    "profile",
+                    "email"
+                ]
+            }
+        },
+        {
+            "id": "okta-custom-auth-server",
+            "out": {
+                "auth_url": "https://dev-123456.okta.com/oauth2/default/v1/authorize?client_id=okta-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fokta%2Fcallback&scope=openid+profile+email&response_type=code&state=fixed-state-okta-custom",
+                "base_url": "https://dev-123456.okta.com/oauth2/default/v1/authorize",
+                "query": {
+                    "client_id": "okta-client",
+                    "redirect_uri": "https://app.example.test/login/service/okta/callback",
+                    "scope": "openid profile email",
+                    "response_type": "code",
+                    "state": "fixed-state-okta-custom"
+                },
+                "token_url": "https://dev-123456.okta.com/oauth2/default/v1/token",
+                "scopes": [
+                    "openid",
+                    "profile",
+                    "email"
+                ]
+            }
+        },
+        {
+            "id": "gitlab-default",
+            "out": {
+                "auth_url": "https://gitlab.com/oauth/authorize?client_id=gl-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fgitlab%2Fcallback&scope=read_user&response_type=code&state=fixed-state-gl",
+                "base_url": "https://gitlab.com/oauth/authorize",
+                "query": {
+                    "client_id": "gl-client",
+                    "redirect_uri": "https://app.example.test/login/service/gitlab/callback",
+                    "scope": "read_user",
+                    "response_type": "code",
+                    "state": "fixed-state-gl"
+                },
+                "token_url": "https://gitlab.com/oauth/token",
+                "scopes": [
+                    "read_user"
+                ]
+            }
+        },
+        {
+            "id": "gitlab-self-hosted",
+            "out": {
+                "auth_url": "https://git.internal.example.test/oauth/authorize?client_id=gl-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fgitlab%2Fcallback&scope=read_user&response_type=code&state=fixed-state-gl-self",
+                "base_url": "https://git.internal.example.test/oauth/authorize",
+                "query": {
+                    "client_id": "gl-client",
+                    "redirect_uri": "https://app.example.test/login/service/gitlab/callback",
+                    "scope": "read_user",
+                    "response_type": "code",
+                    "state": "fixed-state-gl-self"
+                },
+                "token_url": "https://git.internal.example.test/oauth/token",
+                "scopes": [
+                    "read_user"
+                ]
+            }
+        },
+        {
+            "id": "twitch-default",
+            "out": {
+                "auth_url": "https://id.twitch.tv/oauth2/authorize?client_id=twitch-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Ftwitch%2Fcallback&scope=user%3Aread%3Aemail&response_type=code&state=fixed-state-twitch",
+                "base_url": "https://id.twitch.tv/oauth2/authorize",
+                "query": {
+                    "client_id": "twitch-client",
+                    "redirect_uri": "https://app.example.test/login/service/twitch/callback",
+                    "scope": "user:read:email",
+                    "response_type": "code",
+                    "state": "fixed-state-twitch"
+                },
+                "token_url": "https://id.twitch.tv/oauth2/token",
+                "scopes": [
+                    "user:read:email"
+                ]
+            }
+        },
+        {
+            "id": "discord-default-prompt-none",
+            "out": {
+                "auth_url": "https://discord.com/api/oauth2/authorize?client_id=discord-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fdiscord%2Fcallback&scope=identify+email&response_type=code&state=fixed-state-discord&prompt=none",
+                "base_url": "https://discord.com/api/oauth2/authorize",
+                "query": {
+                    "client_id": "discord-client",
+                    "redirect_uri": "https://app.example.test/login/service/discord/callback",
+                    "scope": "identify email",
+                    "response_type": "code",
+                    "state": "fixed-state-discord",
+                    "prompt": "none"
+                },
+                "token_url": "https://discord.com/api/oauth2/token",
+                "scopes": [
+                    "identify",
+                    "email"
+                ]
+            }
+        },
+        {
+            "id": "discord-with-consent",
+            "out": {
+                "auth_url": "https://discord.com/api/oauth2/authorize?client_id=discord-client&redirect_uri=https%3A%2F%2Fapp.example.test%2Flogin%2Fservice%2Fdiscord%2Fcallback&scope=identify+email&response_type=code&state=fixed-state-discord-consent",
+                "base_url": "https://discord.com/api/oauth2/authorize",
+                "query": {
+                    "client_id": "discord-client",
+                    "redirect_uri": "https://app.example.test/login/service/discord/callback",
+                    "scope": "identify email",
+                    "response_type": "code",
+                    "state": "fixed-state-discord-consent"
+                },
+                "token_url": "https://discord.com/api/oauth2/token",
+                "scopes": [
+                    "identify",
+                    "email"
+                ]
+            }
+        },
+        {
+            "id": "twitter-oauth1-urls",
+            "out": {
+                "request_token_url": "https://api.twitter.com/oauth/request_token",
+                "authorize_url": "https://api.twitter.com/oauth/authenticate?oauth_token=NPcudxy0yU5T3tBzho7iCotZ3cnetKwcTIRlX0iwRl0",
+                "access_token_url": "https://api.twitter.com/oauth/access_token",
+                "user_details_url": "https://api.twitter.com/1.1/account/verify_credentials.json?include_email=true"
+            }
+        },
+        {
+            "id": "twitter-oauth1-urls-with-scope",
+            "out": {
+                "request_token_url": "https://api.twitter.com/oauth/request_token?x_auth_access_type=read",
+                "authorize_url": "https://api.twitter.com/oauth/authenticate?oauth_token=req-tok-123",
+                "access_token_url": "https://api.twitter.com/oauth/access_token",
+                "user_details_url": "https://api.twitter.com/1.1/account/verify_credentials.json?include_email=true"
+            }
+        }
+    ]
+}

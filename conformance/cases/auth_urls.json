@@ -1,0 +1,219 @@
+{
+  "cases": [
+    {
+      "id": "google-default",
+      "fn": "oauth2_auth_url",
+      "driver": "google",
+      "client_id": "google-client-id",
+      "client_secret": "google-secret",
+      "redirect": "https://app.example.test/login/service/google/callback",
+      "state": "fixed-state-0123456789abcdef"
+    },
+    {
+      "id": "google-select-account-and-hd",
+      "fn": "oauth2_auth_url",
+      "driver": "google",
+      "client_id": "google-client-id",
+      "client_secret": "google-secret",
+      "redirect": "https://app.example.test/login/service/google/callback",
+      "state": "fixed-state-google-2",
+      "params": {
+        "prompt": "select_account",
+        "hd": "example.org"
+      }
+    },
+    {
+      "id": "google-pkce-s256",
+      "fn": "oauth2_auth_url",
+      "driver": "google",
+      "client_id": "google-client-id",
+      "client_secret": "google-secret",
+      "redirect": "https://app.example.test/login/service/google/callback",
+      "state": "fixed-state-pkce",
+      "pkce_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+    },
+    {
+      "id": "github-default",
+      "fn": "oauth2_auth_url",
+      "driver": "github",
+      "client_id": "gh-client",
+      "client_secret": "gh-secret",
+      "redirect": "https://app.example.test/login/service/github/callback",
+      "state": "fixed-state-gh"
+    },
+    {
+      "id": "github-extra-scopes-dedup",
+      "fn": "oauth2_auth_url",
+      "driver": "github",
+      "client_id": "gh-client",
+      "client_secret": "gh-secret",
+      "redirect": "https://app.example.test/login/service/github/callback",
+      "state": "fixed-state-gh-2",
+      "add_scopes": ["read:org", "user:email", "repo"]
+    },
+    {
+      "id": "slack-default-user-scope",
+      "fn": "oauth2_auth_url",
+      "driver": "slack",
+      "client_id": "slack-client",
+      "client_secret": "slack-secret",
+      "redirect": "https://app.example.test/login/service/slack/callback",
+      "state": "fixed-state-slack"
+    },
+    {
+      "id": "slack-bot-user",
+      "fn": "oauth2_auth_url",
+      "driver": "slack",
+      "client_id": "slack-client",
+      "client_secret": "slack-secret",
+      "redirect": "https://app.example.test/login/service/slack/callback",
+      "state": "fixed-state-slack-bot",
+      "options": {
+        "as_bot_user": true
+      },
+      "set_scopes": ["channels:read", "chat:write"]
+    },
+    {
+      "id": "slack-openid-default",
+      "fn": "oauth2_auth_url",
+      "driver": "slack-openid",
+      "client_id": "slack-oidc-client",
+      "client_secret": "slack-oidc-secret",
+      "redirect": "https://app.example.test/login/service/slack/callback",
+      "state": "fixed-state-slack-oidc"
+    },
+    {
+      "id": "facebook-default",
+      "fn": "oauth2_auth_url",
+      "driver": "facebook",
+      "client_id": "fb-client",
+      "client_secret": "fb-secret",
+      "redirect": "https://app.example.test/login/service/facebook/callback",
+      "state": "fixed-state-fb"
+    },
+    {
+      "id": "facebook-popup-rerequest-version",
+      "fn": "oauth2_auth_url",
+      "driver": "facebook",
+      "client_id": "fb-client",
+      "client_secret": "fb-secret",
+      "redirect": "https://app.example.test/login/service/facebook/callback",
+      "state": "fixed-state-fb-2",
+      "options": {
+        "as_popup": true,
+        "re_request": true,
+        "graph_version": "v22.0"
+      }
+    },
+    {
+      "id": "azure-default-common",
+      "fn": "oauth2_auth_url",
+      "driver": "azure",
+      "client_id": "azure-client",
+      "client_secret": "azure-secret",
+      "redirect": "https://app.example.test/login/service/azure/callback",
+      "state": "fixed-state-azure"
+    },
+    {
+      "id": "azure-custom-tenant",
+      "fn": "oauth2_auth_url",
+      "driver": "azure",
+      "client_id": "azure-client",
+      "client_secret": "azure-secret",
+      "redirect": "https://app.example.test/login/service/azure/callback",
+      "state": "fixed-state-azure-tenant",
+      "config": {
+        "tenant": "contoso.onmicrosoft.com"
+      },
+      "add_scopes": ["offline_access"]
+    },
+    {
+      "id": "okta-org-server",
+      "fn": "oauth2_auth_url",
+      "driver": "okta",
+      "client_id": "okta-client",
+      "client_secret": "okta-secret",
+      "redirect": "https://app.example.test/login/service/okta/callback",
+      "state": "fixed-state-okta",
+      "config": {
+        "base_url": "https://dev-123456.okta.com"
+      }
+    },
+    {
+      "id": "okta-custom-auth-server",
+      "fn": "oauth2_auth_url",
+      "driver": "okta",
+      "client_id": "okta-client",
+      "client_secret": "okta-secret",
+      "redirect": "https://app.example.test/login/service/okta/callback",
+      "state": "fixed-state-okta-custom",
+      "config": {
+        "base_url": "https://dev-123456.okta.com",
+        "auth_server_id": "default"
+      }
+    },
+    {
+      "id": "gitlab-default",
+      "fn": "oauth2_auth_url",
+      "driver": "gitlab",
+      "client_id": "gl-client",
+      "client_secret": "gl-secret",
+      "redirect": "https://app.example.test/login/service/gitlab/callback",
+      "state": "fixed-state-gl"
+    },
+    {
+      "id": "gitlab-self-hosted",
+      "fn": "oauth2_auth_url",
+      "driver": "gitlab",
+      "client_id": "gl-client",
+      "client_secret": "gl-secret",
+      "redirect": "https://app.example.test/login/service/gitlab/callback",
+      "state": "fixed-state-gl-self",
+      "config": {
+        "instance_uri": "https://git.internal.example.test/"
+      }
+    },
+    {
+      "id": "twitch-default",
+      "fn": "oauth2_auth_url",
+      "driver": "twitch",
+      "client_id": "twitch-client",
+      "client_secret": "twitch-secret",
+      "redirect": "https://app.example.test/login/service/twitch/callback",
+      "state": "fixed-state-twitch"
+    },
+    {
+      "id": "discord-default-prompt-none",
+      "fn": "oauth2_auth_url",
+      "driver": "discord",
+      "client_id": "discord-client",
+      "client_secret": "discord-secret",
+      "redirect": "https://app.example.test/login/service/discord/callback",
+      "state": "fixed-state-discord"
+    },
+    {
+      "id": "discord-with-consent",
+      "fn": "oauth2_auth_url",
+      "driver": "discord",
+      "client_id": "discord-client",
+      "client_secret": "discord-secret",
+      "redirect": "https://app.example.test/login/service/discord/callback",
+      "state": "fixed-state-discord-consent",
+      "options": {
+        "with_consent": true
+      }
+    },
+    {
+      "id": "twitter-oauth1-urls",
+      "fn": "twitter_oauth1_urls",
+      "temp_token": "NPcudxy0yU5T3tBzho7iCotZ3cnetKwcTIRlX0iwRl0",
+      "scope": null
+    },
+    {
+      "id": "twitter-oauth1-urls-with-scope",
+      "fn": "twitter_oauth1_urls",
+      "temp_token": "req-tok-123",
+      "scope": "read"
+    }
+  ]
+}

@@ -5,17 +5,23 @@ schema = 1
 [upstream]
 package = "socialiteproviders/manager"
 version = "4.10.0"
-commit = "65ad770276875682e246e5435566146bf0baebf2"     # the full commit SHA of that release
+commit = "65ad770276875682e246e5435566146bf0baebf2"
 license = "MIT"
 url = "https://github.com/SocialiteProviders/Manager"
 
 [environment]
-# The normative PHP environment, pinned by digest. Fixtures generated elsewhere are not committed.
+# The normative PHP environment, pinned by digest.
 image = "dunglas/frankenphp:1.13.1-php8.4-bookworm@sha256:433c1d21d37e256069cd65fbb475cc0d2f75240e49a20584712bbe155b033814"
 php = "8.4"
 
 [environment.packages]
+"laravel/socialite" = "5.33.0"
+"socialiteproviders/discord" = "4.2.0"
+"socialiteproviders/gitlab" = "4.1.0"
 "socialiteproviders/manager" = "4.10.0"
+"socialiteproviders/microsoft-azure" = "5.2.1"
+"socialiteproviders/okta" = "4.5.0"
+"socialiteproviders/twitch" = "5.4.0"
 
 [regenerate]
 setup = "install-php-extensions @composer >/dev/null"
@@ -23,19 +29,209 @@ command = "conformance/generate.sh"
 outputs = ["conformance/fixtures"]
 
 [fixtures]
-count = 0
+count = 49
 source = "self"
 
 [parity]
-level = "partial"
+level = "full"
 verified = 2026-12-07
 
-# One row per upstream ability, all `planned` at first. Mark at least one row core = true.
-# A covered ability names specific tests or cases, for example:
-# tests = ["tests/limit.rs::multibyte_ellipsis", "conformance/cases/str.json#limit-multibyte"]
-# See the php-parity skill.
 [[ability]]
-id = "example"
-upstream = "Replace with the first ability of socialiteproviders/manager"
-status = "planned"
+id = "manager-extend"
+upstream = "SocialiteWasCalled::extendSocialite / SocialiteManager::extend"
+status = "covered"
 core = true
+tests = [
+  "crates/core/tests/drivers_and_security.rs::manager_supports_all_builtins_and_custom_extend",
+  "crates/laravel-rust-socialite-providers/tests/laravel_integration.rs::service_provider_registers_manager_singleton_and_custom_extensions",
+]
+
+[[ability]]
+id = "manager-config"
+upstream = "SocialiteProviders\\Manager\\Config and config/services.php driver loading"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-socialite-providers/tests/laravel_integration.rs::config_loads_bookstack_env_variables_and_ignores_false_sentinels",
+]
+
+[[ability]]
+id = "oauth2-auth-and-scopes"
+upstream = "OAuth2\\AbstractProvider authorization URL, scopes, setScopes, and approved scopes"
+status = "covered"
+core = true
+tests = [
+  "crates/core/tests/conformance.rs::conformance_auth_urls",
+  "crates/core/tests/conformance.rs::conformance_config_and_helpers",
+  "conformance/cases/auth_urls.json#github-extra-scopes-dedup",
+  "conformance/cases/config_and_helpers.json#approved-scopes-space-string",
+]
+
+[[ability]]
+id = "driver-google"
+upstream = "Laravel\\Socialite\\Two\\GoogleProvider (openid/profile/email, prompt=select_account, hd, refresh token preservation)"
+status = "covered"
+core = true
+tests = [
+  "conformance/cases/auth_urls.json#google-default",
+  "conformance/cases/auth_urls.json#google-select-account-and-hd",
+  "conformance/cases/auth_urls.json#google-pkce-s256",
+  "conformance/cases/user_mapping.json#google-standard",
+  "crates/core/tests/drivers_and_security.rs::google_end_to_end_with_pkce_and_refresh_preserve",
+]
+
+[[ability]]
+id = "driver-github"
+upstream = "Laravel\\Socialite\\Two\\GithubProvider (user:email scope, /user/emails primary verified fallback)"
+status = "covered"
+core = true
+tests = [
+  "conformance/cases/auth_urls.json#github-default",
+  "conformance/cases/user_mapping.json#github-standard",
+  "crates/core/tests/drivers_and_security.rs::github_falls_back_to_primary_verified_email_when_user_email_is_null",
+  "crates/core/tests/drivers_and_security.rs::github_emails_fallback_failure_does_not_fail_login",
+]
+
+[[ability]]
+id = "driver-slack"
+upstream = "Laravel\\Socialite\\Two\\SlackProvider (user_scope, authed_user unwrap, asBotUser) and SlackOpenIdProvider"
+status = "covered"
+core = true
+tests = [
+  "conformance/cases/auth_urls.json#slack-default-user-scope",
+  "conformance/cases/auth_urls.json#slack-bot-user",
+  "conformance/cases/auth_urls.json#slack-openid-default",
+  "conformance/cases/user_mapping.json#slack-standard",
+  "conformance/cases/user_mapping.json#slack-openid-standard",
+  "crates/core/tests/drivers_and_security.rs::slack_unwraps_authed_user_and_maps_identity",
+]
+
+[[ability]]
+id = "driver-facebook"
+upstream = "Laravel\\Socialite\\Two\\FacebookProvider (Graph API fields, appsecret_proof HMAC-SHA256, popup, reRequest)"
+status = "covered"
+core = true
+tests = [
+  "conformance/cases/auth_urls.json#facebook-default",
+  "conformance/cases/auth_urls.json#facebook-popup-rerequest-version",
+  "conformance/cases/user_mapping.json#facebook-standard",
+  "conformance/cases/config_and_helpers.json#facebook-appsecret-proof",
+  "crates/core/tests/drivers_and_security.rs::facebook_sends_appsecret_proof_and_handles_expires_fallback",
+]
+
+[[ability]]
+id = "driver-azure"
+upstream = "SocialiteProviders\\Azure\\Provider (configurable tenant, Graph /v1.0/me, logout URL)"
+status = "covered"
+core = true
+tests = [
+  "conformance/cases/auth_urls.json#azure-default-common",
+  "conformance/cases/auth_urls.json#azure-custom-tenant",
+  "conformance/cases/user_mapping.json#azure-standard",
+  "conformance/cases/config_and_helpers.json#azure-logout-with-redirect",
+  "crates/core/tests/drivers_and_security.rs::azure_okta_gitlab_discord_end_to_end",
+]
+
+[[ability]]
+id = "driver-okta"
+upstream = "SocialiteProviders\\Okta\\Provider (configurable base_url, auth_server_id, logout URL, Basic Auth refresh)"
+status = "covered"
+core = true
+tests = [
+  "conformance/cases/auth_urls.json#okta-org-server",
+  "conformance/cases/auth_urls.json#okta-custom-auth-server",
+  "conformance/cases/user_mapping.json#okta-standard",
+  "conformance/cases/config_and_helpers.json#okta-logout-with-redirect-and-state",
+  "crates/core/tests/drivers_and_security.rs::azure_okta_gitlab_discord_end_to_end",
+]
+
+[[ability]]
+id = "driver-gitlab"
+upstream = "SocialiteProviders\\GitLab\\Provider (configurable instance_uri, /api/v4/user)"
+status = "covered"
+core = true
+tests = [
+  "conformance/cases/auth_urls.json#gitlab-default",
+  "conformance/cases/auth_urls.json#gitlab-self-hosted",
+  "conformance/cases/user_mapping.json#gitlab-standard",
+  "crates/core/tests/drivers_and_security.rs::azure_okta_gitlab_discord_end_to_end",
+]
+
+[[ability]]
+id = "driver-twitch"
+upstream = "SocialiteProviders\\Twitch\\Provider (Helix /helix/users with Client-ID header and data[0] unwrap)"
+status = "covered"
+core = true
+tests = [
+  "conformance/cases/auth_urls.json#twitch-default",
+  "conformance/cases/user_mapping.json#twitch-standard",
+  "crates/core/tests/drivers_and_security.rs::twitch_sends_client_id_header_and_rejects_empty_data",
+]
+
+[[ability]]
+id = "driver-discord"
+upstream = "SocialiteProviders\\Discord\\Provider (prompt=none, withConsent, discriminator formatting, CDN avatar URL)"
+status = "covered"
+core = true
+tests = [
+  "conformance/cases/auth_urls.json#discord-default-prompt-none",
+  "conformance/cases/auth_urls.json#discord-with-consent",
+  "conformance/cases/user_mapping.json#discord-legacy-discriminator-default-ext",
+  "conformance/cases/user_mapping.json#discord-modern-zero-discriminator-gif",
+  "conformance/cases/user_mapping.json#discord-custom-extension-webp",
+]
+
+[[ability]]
+id = "driver-twitter-oauth1"
+upstream = "Laravel\\Socialite\\One\\TwitterProvider (OAuth 1.0a RFC 5849 HMAC-SHA1 request/access token and verify_credentials)"
+status = "covered"
+core = true
+tests = [
+  "conformance/cases/auth_urls.json#twitter-oauth1-urls",
+  "conformance/cases/user_mapping.json#twitter-standard",
+  "conformance/cases/oauth1_signing.json#rfc5849-twitter-request-token",
+  "crates/core/tests/drivers_and_security.rs::oauth1_rfc5849_official_appendix_a_vector",
+  "crates/core/tests/drivers_and_security.rs::twitter_oauth1_full_three_legged_flow_and_security_checks",
+]
+
+[[ability]]
+id = "explicit-state-and-pkce-defaults"
+upstream = "Session-coupled redirect()/user() state and opt-in PKCE"
+status = "diverged"
+core = false
+reason = "Returns explicit OAuth2Authorization/OAuth1Authorization hand-off structs with CSPRNG state and default PKCE S256 on supporting drivers instead of mutating hidden session state."
+tests = [
+  "crates/core/tests/drivers_and_security.rs::google_end_to_end_with_pkce_and_refresh_preserve",
+  "crates/core/tests/drivers_and_security.rs::security_state_pkce_reserved_params_and_url_validation",
+]
+
+[[ability]]
+id = "reserved-oauth-parameters"
+upstream = "AbstractProvider::with() merges arbitrary parameters over protocol fields"
+status = "diverged"
+core = false
+reason = "Rejects reserved OAuth protocol keys (client_id, client_secret, redirect_uri, response_type, state, code_challenge, code_challenge_method, code, code_verifier, grant_type) to prevent parameter downgrade."
+tests = [
+  "crates/core/tests/drivers_and_security.rs::security_state_pkce_reserved_params_and_url_validation",
+]
+
+[[ability]]
+id = "strict-url-and-transport-hardening"
+upstream = "Unvalidated custom base URLs/tenants and Guzzle default redirect-following without body cap"
+status = "diverged"
+core = false
+reason = "Validates Okta base_url, GitLab instance_uri, Azure tenant/graph_url, and Discord avatar segments; default ReqwestTransport enforces HTTPS, disables redirects, caps responses at 1 MiB, and sanitizes error excerpts."
+tests = [
+  "crates/core/tests/drivers_and_security.rs::security_state_pkce_reserved_params_and_url_validation",
+  "crates/core/tests/drivers_and_security.rs::reqwest_transport_enforces_https_no_redirects_body_cap_and_error_sanitization",
+]
+
+[[ability]]
+id = "discord-boolean-allow-gif-config"
+upstream = "ConfigTrait::getConfig() treats false as empty and falls back to default true"
+status = "diverged"
+core = false
+reason = "Respects explicit allow_gif_avatars = false rather than falling back to true via PHP empty(false)."
+tests = [
+  "crates/core/tests/drivers_and_security.rs::azure_okta_gitlab_discord_end_to_end",
+]

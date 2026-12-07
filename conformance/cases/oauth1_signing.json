@@ -1,0 +1,53 @@
+{
+  "cases": [
+    {
+      "id": "rfc5849-twitter-request-token",
+      "fn": "oauth1_sign",
+      "method": "POST",
+      "uri": "https://api.twitter.com/oauth/request_token",
+      "consumer_secret": "kd94hf93k423kf44",
+      "token_secret": null,
+      "parameters": {
+        "oauth_callback": "https://app.example.test/login/service/twitter/callback",
+        "oauth_consumer_key": "dpf43f3p2l4k3l03",
+        "oauth_nonce": "kllo9940pd9333jh",
+        "oauth_signature_method": "HMAC-SHA1",
+        "oauth_timestamp": "1191242096",
+        "oauth_version": "1.0"
+      }
+    },
+    {
+      "id": "rfc5849-twitter-verify-credentials",
+      "fn": "oauth1_sign",
+      "method": "GET",
+      "uri": "https://api.twitter.com/1.1/account/verify_credentials.json?include_email=true",
+      "consumer_secret": "kd94hf93k423kf44",
+      "token_secret": "pfkkdhi9sl3r4s00",
+      "parameters": {
+        "oauth_consumer_key": "dpf43f3p2l4k3l03",
+        "oauth_nonce": "9438f7e320b9c8a1",
+        "oauth_signature_method": "HMAC-SHA1",
+        "oauth_timestamp": "1700000000",
+        "oauth_token": "nnch734d00sl2jdk",
+        "oauth_version": "1.0"
+      }
+    },
+    {
+      "id": "rfc5849-percent-encoding-special-chars",
+      "fn": "oauth1_sign",
+      "method": "POST",
+      "uri": "https://api.twitter.com/oauth/access_token?a=b%20c&tilde=~-._",
+      "consumer_secret": "sec&ret+key/=",
+      "token_secret": "tok/sec=ret+1",
+      "parameters": {
+        "oauth_consumer_key": "key 123",
+        "oauth_nonce": "nonce_456",
+        "oauth_signature_method": "HMAC-SHA1",
+        "oauth_timestamp": "1700000001",
+        "oauth_token": "tok+en",
+        "oauth_verifier": "ver/if=ier",
+        "oauth_version": "1.0"
+      }
+    }
+  ]
+}

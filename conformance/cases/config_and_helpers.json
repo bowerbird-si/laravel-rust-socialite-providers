@@ -1,0 +1,53 @@
+{
+  "cases": [
+    {
+      "id": "facebook-appsecret-proof",
+      "fn": "facebook_appsecret_proof",
+      "token": "EAAJZCtestAccessToken12345",
+      "client_secret": "fb-app-secret-value"
+    },
+    {
+      "id": "azure-logout-no-redirect",
+      "fn": "azure_logout_url",
+      "tenant": "common",
+      "post_logout_redirect_uri": null
+    },
+    {
+      "id": "azure-logout-with-redirect",
+      "fn": "azure_logout_url",
+      "tenant": "contoso.onmicrosoft.com",
+      "post_logout_redirect_uri": "https://app.example.test/goodbye"
+    },
+    {
+      "id": "okta-logout-with-redirect-and-state",
+      "fn": "okta_logout_url",
+      "base_url": "https://dev-123456.okta.com",
+      "auth_server_id": "default",
+      "id_token": "eyJhbGciOiJSUzI1NiJ9.payload.sig",
+      "post_logout_redirect_uri": "https://app.example.test/",
+      "state": "logout-state-1"
+    },
+    {
+      "id": "approved-scopes-space-string",
+      "fn": "parse_approved_scopes",
+      "driver": "google",
+      "body": {
+        "scope": "openid profile email"
+      }
+    },
+    {
+      "id": "approved-scopes-array",
+      "fn": "parse_approved_scopes",
+      "driver": "twitch",
+      "body": {
+        "scope": ["user:read:email", "chat:read"]
+      }
+    },
+    {
+      "id": "approved-scopes-missing",
+      "fn": "parse_approved_scopes",
+      "driver": "azure",
+      "body": {}
+    }
+  ]
+}

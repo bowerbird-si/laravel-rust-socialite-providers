@@ -1,0 +1,119 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.4.27",
+        "packages": {
+            "carbonphp/carbon-doctrine-types": "3.2.1",
+            "doctrine/inflector": "2.1.1",
+            "firebase/php-jwt": "v7.2.2",
+            "fruitcake/php-cors": "v1.4.0",
+            "guzzlehttp/guzzle": "8.6.4",
+            "guzzlehttp/promises": "3.2.0",
+            "guzzlehttp/psr7": "3.6.1",
+            "guzzlehttp/uri-template": "v2.0.1",
+            "illuminate/collections": "v13.45.0",
+            "illuminate/conditionable": "v13.45.0",
+            "illuminate/contracts": "v13.45.0",
+            "illuminate/filesystem": "v13.45.0",
+            "illuminate/http": "v13.45.0",
+            "illuminate/macroable": "v13.45.0",
+            "illuminate/reflection": "v13.45.0",
+            "illuminate/session": "v13.45.0",
+            "illuminate/support": "v13.45.0",
+            "laravel/socialite": "v5.33.0",
+            "league/oauth1-client": "v1.12.0",
+            "nesbot/carbon": "3.15.2",
+            "paragonie/constant_time_encoding": "v3.1.5",
+            "phpseclib/phpseclib": "4.0.4",
+            "psr/clock": "1.0.0",
+            "psr/container": "2.0.2",
+            "psr/event-dispatcher": "1.0.0",
+            "psr/http-client": "1.0.3",
+            "psr/http-factory": "1.1.0",
+            "psr/http-message": "2.0",
+            "psr/log": "3.0.2",
+            "psr/simple-cache": "3.0.0",
+            "socialiteproviders/discord": "4.2.0",
+            "socialiteproviders/gitlab": "4.1.0",
+            "socialiteproviders/manager": "4.10.0",
+            "socialiteproviders/microsoft-azure": "5.2.1",
+            "socialiteproviders/okta": "4.5.0",
+            "socialiteproviders/twitch": "5.4.0",
+            "symfony/clock": "v8.0.8",
+            "symfony/deprecation-contracts": "v3.8.1",
+            "symfony/error-handler": "v8.0.15",
+            "symfony/event-dispatcher": "v8.0.15",
+            "symfony/event-dispatcher-contracts": "v3.8.1",
+            "symfony/finder": "v8.0.14",
+            "symfony/http-foundation": "v8.0.15",
+            "symfony/http-kernel": "v8.0.15",
+            "symfony/mime": "v8.0.15",
+            "symfony/polyfill-ctype": "v1.37.0",
+            "symfony/polyfill-intl-idn": "v1.43.0",
+            "symfony/polyfill-intl-normalizer": "v1.43.0",
+            "symfony/polyfill-mbstring": "v1.44.1",
+            "symfony/polyfill-php80": "v1.43.0",
+            "symfony/polyfill-php82": "v1.43.0",
+            "symfony/polyfill-php84": "v1.43.0",
+            "symfony/polyfill-php85": "v1.44.0",
+            "symfony/polyfill-php86": "v1.44.1",
+            "symfony/polyfill-time": "v1.42.0",
+            "symfony/translation": "v8.0.14",
+            "symfony/translation-contracts": "v3.8.1",
+            "symfony/var-dumper": "v8.0.15",
+            "voku/portable-ascii": "2.1.1"
+        }
+    },
+    "group": "config_and_helpers",
+    "cases": [
+        {
+            "id": "facebook-appsecret-proof",
+            "out": {
+                "appsecret_proof": "b476baf7a90bf16fe8e7cbb7f162e732833bd93bff8df321cdca3f2ca8a87d29"
+            }
+        },
+        {
+            "id": "azure-logout-no-redirect",
+            "out": {
+                "logout_url": "https://login.microsoftonline.com/common/oauth2/logout"
+            }
+        },
+        {
+            "id": "azure-logout-with-redirect",
+            "out": {
+                "logout_url": "https://login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/logout?post_logout_redirect_uri=https%3A%2F%2Fapp.example.test%2Fgoodbye"
+            }
+        },
+        {
+            "id": "okta-logout-with-redirect-and-state",
+            "out": {
+                "logout_url": "https://dev-123456.okta.com/oauth2/default/v1/logout?id_token_hint=eyJhbGciOiJSUzI1NiJ9.payload.sig&post_logout_redirect_uri=https%3A%2F%2Fapp.example.test%2F&state=logout-state-1"
+            }
+        },
+        {
+            "id": "approved-scopes-space-string",
+            "out": {
+                "approved_scopes": [
+                    "openid",
+                    "profile",
+                    "email"
+                ]
+            }
+        },
+        {
+            "id": "approved-scopes-array",
+            "out": {
+                "approved_scopes": [
+                    "user:read:email",
+                    "chat:read"
+                ]
+            }
+        },
+        {
+            "id": "approved-scopes-missing",
+            "out": {
+                "approved_scopes": []
+            }
+        }
+    ]
+}

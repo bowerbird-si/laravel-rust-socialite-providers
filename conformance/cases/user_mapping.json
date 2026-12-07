@@ -1,0 +1,244 @@
+{
+  "cases": [
+    {
+      "id": "google-standard",
+      "fn": "map_user",
+      "driver": "google",
+      "raw": {
+        "sub": "110169484474386276334",
+        "name": "Ada Lovelace",
+        "given_name": "Ada",
+        "family_name": "Lovelace",
+        "picture": "https://lh3.googleusercontent.com/a/ada",
+        "email": "ada@example.test",
+        "email_verified": true,
+        "profile": "https://plus.google.com/110169484474386276334"
+      }
+    },
+    {
+      "id": "google-minimal",
+      "fn": "map_user",
+      "driver": "google",
+      "raw": {
+        "sub": "999888777",
+        "email": "min@example.test"
+      }
+    },
+    {
+      "id": "github-standard",
+      "fn": "map_user",
+      "driver": "github",
+      "raw": {
+        "id": 583231,
+        "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+        "login": "octocat",
+        "name": "The Octocat",
+        "email": "octocat@github.com",
+        "avatar_url": "https://avatars.githubusercontent.com/u/583231?v=4"
+      }
+    },
+    {
+      "id": "github-null-name-and-email",
+      "fn": "map_user",
+      "driver": "github",
+      "raw": {
+        "id": 42,
+        "node_id": "MDQ6VXNlcjQy",
+        "login": "ghost-user",
+        "name": null,
+        "email": null,
+        "avatar_url": "https://avatars.githubusercontent.com/u/42?v=4"
+      }
+    },
+    {
+      "id": "slack-standard",
+      "fn": "map_user",
+      "driver": "slack",
+      "raw": {
+        "ok": true,
+        "user": {
+          "id": "U0G9QF9C6",
+          "name": "Grace Hopper",
+          "email": "grace@example.test",
+          "image_512": "https://avatars.slack-edge.com/grace_512.png"
+        },
+        "team": {
+          "id": "T0G9PQBBK"
+        }
+      }
+    },
+    {
+      "id": "slack-openid-standard",
+      "fn": "map_user",
+      "driver": "slack-openid",
+      "raw": {
+        "ok": true,
+        "sub": "U0R7JM",
+        "https://slack.com/user_id": "U0R7JM",
+        "https://slack.com/team_id": "T0R7JM",
+        "email": "slack.oidc@example.test",
+        "name": "Slack OIDC User",
+        "picture": "https://avatars.slack-edge.com/oidc.jpg"
+      }
+    },
+    {
+      "id": "facebook-standard",
+      "fn": "map_user",
+      "driver": "facebook",
+      "raw": {
+        "id": "1020304050",
+        "name": "Linus Example",
+        "email": "linus@example.test",
+        "link": "https://www.facebook.com/app_scoped_user_id/1020304050/",
+        "picture": {
+          "data": {
+            "url": "https://platform-lookaside.fbsbx.com/avatar.jpg"
+          }
+        }
+      }
+    },
+    {
+      "id": "facebook-minimal",
+      "fn": "map_user",
+      "driver": "facebook",
+      "raw": {
+        "id": "99887766"
+      }
+    },
+    {
+      "id": "azure-standard",
+      "fn": "map_user",
+      "driver": "azure",
+      "raw": {
+        "id": "87d349ed-44d7-43e1-9a83-5f2406dee5bd",
+        "displayName": "Adele Vance",
+        "userPrincipalName": "AdeleV@contoso.onmicrosoft.com",
+        "mail": "AdeleV@contoso.com"
+      }
+    },
+    {
+      "id": "okta-standard",
+      "fn": "map_user",
+      "driver": "okta",
+      "raw": {
+        "sub": "00uid4BxXw6I6TV4m0g3",
+        "name": "John Doe",
+        "nickname": "Jimmy",
+        "given_name": "John",
+        "family_name": "Doe",
+        "email": "john.doe@example.test",
+        "email_verified": true,
+        "profile": "https://example.okta.com/john.doe"
+      }
+    },
+    {
+      "id": "gitlab-standard",
+      "fn": "map_user",
+      "driver": "gitlab",
+      "raw": {
+        "id": 1001,
+        "username": "jdoe",
+        "name": "Jane Doe",
+        "email": "jane@gitlab.example.test",
+        "avatar_url": "https://gitlab.example.test/uploads/-/system/user/avatar/1001/avatar.png"
+      }
+    },
+    {
+      "id": "twitch-standard",
+      "fn": "map_user",
+      "driver": "twitch",
+      "raw": {
+        "data": [
+          {
+            "id": "141981764",
+            "login": "twitchdev",
+            "display_name": "TwitchDev",
+            "email": "twitchdev@example.test",
+            "profile_image_url": "https://static-cdn.jtvnw.net/jtv_user_pictures/twitchdev.png"
+          }
+        ]
+      }
+    },
+    {
+      "id": "discord-legacy-discriminator-default-ext",
+      "fn": "map_user",
+      "driver": "discord",
+      "raw": {
+        "id": "80351110224678912",
+        "username": "Nelly",
+        "discriminator": "1337",
+        "email": "nelly@discord.example.test",
+        "avatar": "8342729096ea3675442027381ff50dfe"
+      }
+    },
+    {
+      "id": "discord-modern-zero-discriminator-gif",
+      "fn": "map_user",
+      "driver": "discord",
+      "raw": {
+        "id": "80351110224678912",
+        "username": "nelly",
+        "discriminator": "0",
+        "email": "nelly@discord.example.test",
+        "avatar": "a_8342729096ea3675442027381ff50dfe"
+      }
+    },
+    {
+      "id": "discord-custom-extension-webp",
+      "fn": "map_user",
+      "driver": "discord",
+      "config": {
+        "avatar_default_extension": "webp"
+      },
+      "raw": {
+        "id": "80351110224678912",
+        "username": "nelly",
+        "discriminator": "0",
+        "email": null,
+        "avatar": "8342729096ea3675442027381ff50dfe"
+      }
+    },
+    {
+      "id": "discord-null-avatar",
+      "fn": "map_user",
+      "driver": "discord",
+      "raw": {
+        "id": "80351110224678912",
+        "username": "noavatar",
+        "discriminator": "0",
+        "email": "noavatar@example.test",
+        "avatar": null
+      }
+    },
+    {
+      "id": "twitter-standard",
+      "fn": "map_user",
+      "driver": "twitter",
+      "raw": {
+        "id": 6253282,
+        "id_str": "6253282",
+        "screen_name": "twitterapi",
+        "name": "Twitter API",
+        "location": "San Francisco, CA",
+        "description": "The Real Twitter API.",
+        "email": "api@twitter.example.test",
+        "profile_image_url": "https://pbs.twimg.com/profile_images/2284174872/7df3h38abcvj_normal.png",
+        "profile_image_url_https": "https://pbs.twimg.com/profile_images/2284174872/7df3h38abcvj_normal.png"
+      }
+    },
+    {
+      "id": "twitter-no-email",
+      "fn": "map_user",
+      "driver": "twitter",
+      "raw": {
+        "id": 783214,
+        "id_str": "783214",
+        "screen_name": "twitter",
+        "name": "Twitter",
+        "location": "Everywhere",
+        "description": "What's happening?!",
+        "profile_image_url": "https://pbs.twimg.com/profile_images/1/avatar_normal.png"
+      }
+    }
+  ]
+}

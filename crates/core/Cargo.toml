@@ -1,0 +1,36 @@
+[package]
+name = "laravel-rust-socialite-providers-core"
+description = "Rust port of socialiteproviders/manager and BookStack social login drivers (OAuth 2.0 and OAuth 1.0a). Framework-free core library. Community package, not affiliated with Laravel."
+documentation = "https://docs.rs/laravel-rust-socialite-providers-core"
+readme = "README.md"
+keywords = ["laravel", "socialite", "oauth2", "oauth1", "socialiteproviders"]
+categories = ["authentication", "web-programming"]
+include = ["src/**", "README.md", "LICENSE", "NOTICE", "Cargo.toml"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+base64.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+url.workspace = true
+webpki-roots.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

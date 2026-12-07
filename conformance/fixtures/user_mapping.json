@@ -1,0 +1,250 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.4.27",
+        "packages": {
+            "carbonphp/carbon-doctrine-types": "3.2.1",
+            "doctrine/inflector": "2.1.1",
+            "firebase/php-jwt": "v7.2.2",
+            "fruitcake/php-cors": "v1.4.0",
+            "guzzlehttp/guzzle": "8.6.4",
+            "guzzlehttp/promises": "3.2.0",
+            "guzzlehttp/psr7": "3.6.1",
+            "guzzlehttp/uri-template": "v2.0.1",
+            "illuminate/collections": "v13.45.0",
+            "illuminate/conditionable": "v13.45.0",
+            "illuminate/contracts": "v13.45.0",
+            "illuminate/filesystem": "v13.45.0",
+            "illuminate/http": "v13.45.0",
+            "illuminate/macroable": "v13.45.0",
+            "illuminate/reflection": "v13.45.0",
+            "illuminate/session": "v13.45.0",
+            "illuminate/support": "v13.45.0",
+            "laravel/socialite": "v5.33.0",
+            "league/oauth1-client": "v1.12.0",
+            "nesbot/carbon": "3.15.2",
+            "paragonie/constant_time_encoding": "v3.1.5",
+            "phpseclib/phpseclib": "4.0.4",
+            "psr/clock": "1.0.0",
+            "psr/container": "2.0.2",
+            "psr/event-dispatcher": "1.0.0",
+            "psr/http-client": "1.0.3",
+            "psr/http-factory": "1.1.0",
+            "psr/http-message": "2.0",
+            "psr/log": "3.0.2",
+            "psr/simple-cache": "3.0.0",
+            "socialiteproviders/discord": "4.2.0",
+            "socialiteproviders/gitlab": "4.1.0",
+            "socialiteproviders/manager": "4.10.0",
+            "socialiteproviders/microsoft-azure": "5.2.1",
+            "socialiteproviders/okta": "4.5.0",
+            "socialiteproviders/twitch": "5.4.0",
+            "symfony/clock": "v8.0.8",
+            "symfony/deprecation-contracts": "v3.8.1",
+            "symfony/error-handler": "v8.0.15",
+            "symfony/event-dispatcher": "v8.0.15",
+            "symfony/event-dispatcher-contracts": "v3.8.1",
+            "symfony/finder": "v8.0.14",
+            "symfony/http-foundation": "v8.0.15",
+            "symfony/http-kernel": "v8.0.15",
+            "symfony/mime": "v8.0.15",
+            "symfony/polyfill-ctype": "v1.37.0",
+            "symfony/polyfill-intl-idn": "v1.43.0",
+            "symfony/polyfill-intl-normalizer": "v1.43.0",
+            "symfony/polyfill-mbstring": "v1.44.1",
+            "symfony/polyfill-php80": "v1.43.0",
+            "symfony/polyfill-php82": "v1.43.0",
+            "symfony/polyfill-php84": "v1.43.0",
+            "symfony/polyfill-php85": "v1.44.0",
+            "symfony/polyfill-php86": "v1.44.1",
+            "symfony/polyfill-time": "v1.42.0",
+            "symfony/translation": "v8.0.14",
+            "symfony/translation-contracts": "v3.8.1",
+            "symfony/var-dumper": "v8.0.15",
+            "voku/portable-ascii": "2.1.1"
+        }
+    },
+    "group": "user_mapping",
+    "cases": [
+        {
+            "id": "google-standard",
+            "out": {
+                "id": "110169484474386276334",
+                "nickname": null,
+                "name": "Ada Lovelace",
+                "email": "ada@example.test",
+                "avatar": "https://lh3.googleusercontent.com/a/ada"
+            }
+        },
+        {
+            "id": "google-minimal",
+            "out": {
+                "id": "999888777",
+                "nickname": null,
+                "name": null,
+                "email": "min@example.test",
+                "avatar": null
+            }
+        },
+        {
+            "id": "github-standard",
+            "out": {
+                "id": "583231",
+                "nickname": "octocat",
+                "name": "The Octocat",
+                "email": "octocat@github.com",
+                "avatar": "https://avatars.githubusercontent.com/u/583231?v=4"
+            }
+        },
+        {
+            "id": "github-null-name-and-email",
+            "out": {
+                "id": "42",
+                "nickname": "ghost-user",
+                "name": null,
+                "email": null,
+                "avatar": "https://avatars.githubusercontent.com/u/42?v=4"
+            }
+        },
+        {
+            "id": "slack-standard",
+            "out": {
+                "id": "U0G9QF9C6",
+                "nickname": null,
+                "name": "Grace Hopper",
+                "email": "grace@example.test",
+                "avatar": "https://avatars.slack-edge.com/grace_512.png"
+            }
+        },
+        {
+            "id": "slack-openid-standard",
+            "out": {
+                "id": "U0R7JM",
+                "nickname": null,
+                "name": "Slack OIDC User",
+                "email": "slack.oidc@example.test",
+                "avatar": "https://avatars.slack-edge.com/oidc.jpg"
+            }
+        },
+        {
+            "id": "facebook-standard",
+            "out": {
+                "id": "1020304050",
+                "nickname": null,
+                "name": "Linus Example",
+                "email": "linus@example.test",
+                "avatar": "https://platform-lookaside.fbsbx.com/avatar.jpg"
+            }
+        },
+        {
+            "id": "facebook-minimal",
+            "out": {
+                "id": "99887766",
+                "nickname": null,
+                "name": null,
+                "email": null,
+                "avatar": null
+            }
+        },
+        {
+            "id": "azure-standard",
+            "out": {
+                "id": "87d349ed-44d7-43e1-9a83-5f2406dee5bd",
+                "nickname": null,
+                "name": "Adele Vance",
+                "email": "AdeleV@contoso.onmicrosoft.com",
+                "avatar": null
+            }
+        },
+        {
+            "id": "okta-standard",
+            "out": {
+                "id": "00uid4BxXw6I6TV4m0g3",
+                "nickname": "Jimmy",
+                "name": "John Doe",
+                "email": "john.doe@example.test",
+                "avatar": null
+            }
+        },
+        {
+            "id": "gitlab-standard",
+            "out": {
+                "id": "1001",
+                "nickname": "jdoe",
+                "name": "Jane Doe",
+                "email": "jane@gitlab.example.test",
+                "avatar": "https://gitlab.example.test/uploads/-/system/user/avatar/1001/avatar.png"
+            }
+        },
+        {
+            "id": "twitch-standard",
+            "out": {
+                "id": "141981764",
+                "nickname": "TwitchDev",
+                "name": "TwitchDev",
+                "email": "twitchdev@example.test",
+                "avatar": "https://static-cdn.jtvnw.net/jtv_user_pictures/twitchdev.png"
+            }
+        },
+        {
+            "id": "discord-legacy-discriminator-default-ext",
+            "out": {
+                "id": "80351110224678912",
+                "nickname": "Nelly#1337",
+                "name": "Nelly",
+                "email": "nelly@discord.example.test",
+                "avatar": "https://cdn.discordapp.com/avatars/80351110224678912/8342729096ea3675442027381ff50dfe.jpg"
+            }
+        },
+        {
+            "id": "discord-modern-zero-discriminator-gif",
+            "out": {
+                "id": "80351110224678912",
+                "nickname": "nelly",
+                "name": "nelly",
+                "email": "nelly@discord.example.test",
+                "avatar": "https://cdn.discordapp.com/avatars/80351110224678912/a_8342729096ea3675442027381ff50dfe.gif"
+            }
+        },
+        {
+            "id": "discord-custom-extension-webp",
+            "out": {
+                "id": "80351110224678912",
+                "nickname": "nelly",
+                "name": "nelly",
+                "email": null,
+                "avatar": "https://cdn.discordapp.com/avatars/80351110224678912/8342729096ea3675442027381ff50dfe.webp"
+            }
+        },
+        {
+            "id": "discord-null-avatar",
+            "out": {
+                "id": "80351110224678912",
+                "nickname": "noavatar",
+                "name": "noavatar",
+                "email": "noavatar@example.test",
+                "avatar": null
+            }
+        },
+        {
+            "id": "twitter-standard",
+            "out": {
+                "id": "6253282",
+                "nickname": "twitterapi",
+                "name": "Twitter API",
+                "email": "api@twitter.example.test",
+                "avatar": "https://pbs.twimg.com/profile_images/2284174872/7df3h38abcvj_normal.png"
+            }
+        },
+        {
+            "id": "twitter-no-email",
+            "out": {
+                "id": "783214",
+                "nickname": "twitter",
+                "name": "Twitter",
+                "email": null,
+                "avatar": "https://pbs.twimg.com/profile_images/1/avatar_normal.png"
+            }
+        }
+    ]
+}
