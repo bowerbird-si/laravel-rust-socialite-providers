@@ -1,7 +1,7 @@
 {
     "generated_by": {
         "generator": "conformance/php/generate.php",
-        "php": "8.5.12",
+        "php": "8.4.27",
         "packages": {
             "carbonphp/carbon-doctrine-types": "3.2.1",
             "doctrine/inflector": "2.1.1",

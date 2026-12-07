@@ -187,21 +187,26 @@ that stops each one, and what remains the application's job. File paths are rela
     (`crates/laravel-rust-socialite-providers/src/config.rs::env_non_empty`).
   - Hand-written `Debug` impls: `HttpRequest` redacts `Authorization`, `Proxy-Authorization`,
     `Cookie`, and `Set-Cookie`, every query-string value, the fragment, and every form value;
-    `OAuth2Authorization` and `OAuth1Authorization` redact the query of `url` (which repeats `state`
-    or `oauth_token`); `OAuth1RequestToken` redacts both fields; providers print credentials only
-    through `ProviderCredentials`' redacted `Debug`.
+    `HttpResponse` prints only `status` and `body_len` (never raw body bytes); `SocialUser` and
+    `MappedProfile` print `raw_keys` rather than provider-controlled `raw` values (non-secret
+    profile fields remain shown); `DriverConfig` prints `option_keys` rather than arbitrary option
+    values; `OAuth2Authorization` and `OAuth1Authorization` redact the query of `url` (which
+    repeats `state` or `oauth_token`); `OAuth1RequestToken` redacts both fields; providers print
+    credentials only through `ProviderCredentials`' redacted `Debug`.
   - `http.rs::transport_error` drops the URL (`reqwest::Error::without_url`) and keeps only the kind
     and the I/O, TLS, or protocol cause.
   - `validation.rs::json_error_message` reports only the category, line, and column of a JSON
     failure; `oauth2.rs::parse_json_object` uses it for every token and userinfo body.
-  - `HttpResponse::ensure_success_redacting` replaces the secrets each request carried (client
-    secret, code, verifier, refresh token, access token, OAuth 1.0a token secret and verifier), raw
-    and URL-encoded, before truncating the error excerpt to 256 bytes and replacing control and
-    invisible bidirectional characters, so the excerpt cannot hide or reorder log text.
-  - Token response bodies are zeroized after parsing; `access_token`, `refresh_token`, and
-    `id_token` are moved into `SecretString` or zeroized; Okta's Basic credentials and the OAuth 1.0a
-    signing key live in `Zeroizing`. Zeroization is best effort: `reqwest`'s and `serde_json`'s
-    internal buffers are outside our control.
+  - `HttpResponse::ensure_success` returns `Error::HttpStatus { status, category }`, reporting only
+    the numeric HTTP status code and a locally defined status category in both `Display` and
+    `Debug`. Provider-controlled error bodies are completely omitted, so echoed `Authorization:
+    Basic` headers, newly issued tokens, or arbitrary JSON cannot leak into logs.
+  - `HttpRequest` and `HttpResponse` implement `Drop` to zeroize their URL, header, form, and body
+    buffers on every exit path (including early HTTP error returns); `access_token`, `refresh_token`,
+    and `id_token` are moved into `SecretString` or zeroized; custom userinfo fetchers wrap owned
+    tokens in `Zeroizing`; Okta's Basic credentials and the OAuth 1.0a signing key live in
+    `Zeroizing`. Zeroization is best effort: `reqwest`'s and `serde_json`'s internal buffers are
+    outside our control.
 - **Tests:** `hardening.rs::token_endpoint_errors_never_echo_secrets`,
   `hardening.rs::userinfo_errors_never_echo_the_access_token`,
   `hardening.rs::transport_errors_omit_the_request_url`,

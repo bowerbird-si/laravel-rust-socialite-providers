@@ -116,12 +116,20 @@ pub(crate) fn validate_base_url(raw: &str, field: &str, allow_http: bool) -> Res
         });
     }
 
-    let Some((_, after_scheme)) = trimmed.split_once("://") else {
+    let Some((raw_scheme, after_scheme)) = trimmed.split_once("://") else {
         return Err(Error::InvalidUrl {
             field: field.to_owned(),
             message: "URL must include an explicit `://` scheme delimiter".to_owned(),
         });
     };
+    let raw_scheme_ok =
+        raw_scheme.eq_ignore_ascii_case("https") || (allow_http && raw_scheme.eq_ignore_ascii_case("http"));
+    if !raw_scheme_ok {
+        return Err(Error::InvalidUrl {
+            field: field.to_owned(),
+            message: "URL scheme is not allowed; expected https://".to_owned(),
+        });
+    }
 
     // Check the complete raw path before URL normalization (handles extra `://` inside paths).
     if let Some(path_part) = after_scheme.find('/').map(|i| &after_scheme[i..]) {

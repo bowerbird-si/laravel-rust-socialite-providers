@@ -780,10 +780,12 @@ async fn empty_user_identifiers_are_rejected() {
 
 #[test]
 fn custom_url_and_endpoint_query_invariants() {
-    // Path traversal after a second `://` delimiter or missing `://` must be rejected.
+    // Path traversal after a second `://` delimiter, missing `://`, or `://` hidden inside path
+    // must be rejected.
     for bad in [
         "https://idp.example.test/a://b/../c",
         "https:idp.example.test/a/../b",
+        "https:idp.example.test/a/../b://c",
         "https://idp.example.test/a%2e%2e/b",
         "https://idp.example.test/a\\..\\b",
     ] {
