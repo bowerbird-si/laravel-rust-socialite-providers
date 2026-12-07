@@ -1,0 +1,13 @@
+{
+    "name": "bowerbird-si/laravel-rust-socialite-providers-conformance",
+    "description": "The PHP oracle for laravel-rust-socialite-providers's conformance fixtures.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "socialiteproviders/manager": "4.10.0"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
