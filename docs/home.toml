@@ -3,7 +3,7 @@
 
 tagline = "Extensible OAuth 2.0 and OAuth 1.0a social login drivers for Rust and Laravel for Rust."
 lead = "Rust port of socialiteproviders/manager v4.10.0 and laravel/socialite v5.33.0 verified against 50 PHP 8.4 fixtures. Ships all 10 BookStack social drivers plus slack-openid on pure-Rust rustls and ring, with default PKCE S256, secret-free errors, and memory zeroization."
-install = "cargo add laravel-rust-socialite-providers"
+install = "cargo add laravel-rust-socialite-providers@0.2"
 
 [[feature]]
 title = "11 built-in social drivers"
@@ -22,7 +22,7 @@ title = "Secret-free errors and zeroization"
 text = "`SecretString`, `HttpRequest`, and `HttpResponse` redact secrets in `Debug` and zeroize on drop. `Error::HttpStatus` never echoes request URLs, tokens, or provider error bodies."
 
 [[feature]]
-title = "Extensible Laravel 0.2 provider"
+title = "Extensible Laravel provider"
 text = "Register `SocialiteServiceProvider` to read BookStack and standard env variables, inject `SocialiteManager`, and add custom OAuth 2.0 or OAuth 1.0a drivers via `.extend(...)`."
 
 [[feature]]

@@ -4,7 +4,7 @@ members = ["crates/*"]
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -16,8 +16,8 @@ authors = ["Bowerbird SI"]
 base64 = "0.23.1"
 getrandom = "0.4"
 hmac = "0.13"
-laravel-rust = { version = "0.2", default-features = false }
-laravel-rust-socialite-providers-core = { path = "crates/core", version = "0.1.0" }
+laravel-rust = { version = "0.3", default-features = false }
+laravel-rust-socialite-providers-core = { path = "crates/core", version = "0.2.0" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 serde_json = "1.0"

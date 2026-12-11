@@ -12,7 +12,7 @@ It matches the PHP packages' authorization URLs, scopes, OAuth 1.0a signing, and
 
 ```toml
 [dependencies]
-laravel-rust-socialite-providers = "0.1"
+laravel-rust-socialite-providers = "0.2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -160,7 +160,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-socialite-providers
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
 | `laravel-rust-socialite-providers-core` | none | — | — | 1.99 |
-| `laravel-rust-socialite-providers` | `laravel-rust` 0.2 | 0.2.0 | 0.2.0 | 1.99 |
+| `laravel-rust-socialite-providers` | `laravel-rust` 0.3 | 0.3.0 | 0.3.0 | 1.99 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->

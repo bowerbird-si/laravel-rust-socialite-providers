@@ -6,7 +6,7 @@ Install `laravel-rust-socialite-providers`, configure drivers via env vars or `S
 
 | Crate | Framework dependency | Use when |
 | --- | --- | --- |
-| `laravel-rust-socialite-providers` | `laravel-rust` 0.2 | Wiring social login into a Laravel for Rust app with `SocialiteServiceProvider` and `SocialiteConfig`. |
+| `laravel-rust-socialite-providers` | `laravel-rust` 0.3 | Wiring social login into a Laravel for Rust app with `SocialiteServiceProvider` and `SocialiteConfig`. |
 | `laravel-rust-socialite-providers-core` | none | Embedding OAuth 2.0 / OAuth 1.0a drivers and `SocialiteManager` in a standalone Rust service. |
 
 Both crates enforce `#![forbid(unsafe_code)]`, use pure-Rust `rustls` + `ring` (no OpenSSL), and match PHP 8.4 fixtures across 50 conformance cases.
@@ -23,14 +23,14 @@ Or add it to `Cargo.toml`:
 
 ```toml
 [dependencies]
-laravel-rust-socialite-providers = "0.1"
+laravel-rust-socialite-providers = "0.2"
 ```
 
 If you do not use Laravel for Rust, depend on the framework-free core crate instead:
 
 ```toml
 [dependencies]
-laravel-rust-socialite-providers-core = "0.1"
+laravel-rust-socialite-providers-core = "0.2"
 ```
 
 ## Laravel for Rust setup
