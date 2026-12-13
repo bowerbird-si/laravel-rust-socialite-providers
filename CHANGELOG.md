@@ -6,6 +6,13 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-13
+
+### Changed
+
+- Tighten migration guide and parity notes to describe only this package's URL validation and HTTP transport rules.
+- Upgrade the package kit to v0.3.21.
+
 ## [0.2.0] - 2026-12-11
 
 Requires `laravel-rust` 0.3 (was 0.2).

@@ -221,7 +221,7 @@ tests = [
 
 [[ability]]
 id = "strict-url-and-transport-hardening"
-upstream = "Unvalidated custom base URLs/tenants and Guzzle default redirect-following without body cap"
+upstream = "Custom base URLs, tenants and the HTTP client's redirect and body settings"
 status = "diverged"
 core = false
 reason = "Validates Okta base_url, GitLab instance_uri, Azure tenant/graph_url, Facebook graph_version, and Discord avatar segments; the default ReqwestTransport enforces HTTPS on every request, disables redirects, sets timeouts, and caps responses at 1 MiB."
