@@ -3,7 +3,7 @@
 
 tagline = "Extensible OAuth 2.0 and OAuth 1.0a social login drivers for Rust and Laravel for Rust."
 lead = "Rust port of socialiteproviders/manager v4.10.0 and laravel/socialite v5.33.0 verified against 50 PHP 8.4 fixtures. Ships all 10 BookStack social drivers plus slack-openid on pure-Rust rustls and ring, with default PKCE S256, secret-free errors, and memory zeroization."
-install = "cargo add laravel-rust-socialite-providers@0.2"
+install = "cargo add laravel-rust-socialite-providers@0.4"
 
 [[feature]]
 title = "11 built-in social drivers"

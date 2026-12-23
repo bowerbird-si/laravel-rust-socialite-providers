@@ -1,7 +1,7 @@
 # laravel-rust-socialite-providers
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-socialite-providers/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-socialite-providers/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-socialite-providers?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-socialite-providers) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-socialite-providers?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-socialite-providers) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2050%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-socialite-providers/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-socialite-providers/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-socialite-providers?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-socialite-providers) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-socialite-providers?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-socialite-providers) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2050%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE) [![Discord](https://img.shields.io/badge/community-Discord-5865F2?style=flat&logo=discord)](https://bowerbird.si/community)
 <!-- /kit:badges -->
 
 Rust port of [`socialiteproviders/manager`](https://github.com/SocialiteProviders/Manager): extensible social login manager and all 10 BookStack social login drivers (`google`, `github`, `slack`, `facebook`, `azure`, `okta`, `gitlab`, `twitch`, `discord`, and OAuth 1.0a `twitter`, plus `slack-openid`) for Laravel for Rust.
@@ -12,7 +12,7 @@ It matches the PHP packages' authorization URLs, scopes, OAuth 1.0a signing, and
 
 ```toml
 [dependencies]
-laravel-rust-socialite-providers = "0.3"
+laravel-rust-socialite-providers = "0.4"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -160,7 +160,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-socialite-providers
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
 | `laravel-rust-socialite-providers-core` | none | — | — | 1.99 |
-| `laravel-rust-socialite-providers` | `laravel-rust` 0.4 | 0.4.0 | 0.4.0 | 1.99 |
+| `laravel-rust-socialite-providers` | `laravel-rust` 0.5 | 0.5.0 | 0.5.0 | 1.99 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
